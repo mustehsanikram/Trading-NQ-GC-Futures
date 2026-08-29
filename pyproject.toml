@@ -1,0 +1,40 @@
+[project]
+name = "trading-nq-gc"
+version = "0.1.0"
+description = "Autonomous decision service for NQ and GC futures"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.14",
+    "asyncpg>=0.30",
+    "fastapi>=0.115",
+    "sqlalchemy>=2.0",
+    "pydantic-settings>=2.6",
+    "structlog>=24.4",
+    "uvicorn[standard]>=0.32",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    # The service is async throughout, so the next test written will need this.
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+# The app is run from the repo root rather than installed as a package.
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+# The alembic/ migrations directory shadows the installed alembic package, so
+# import sorting would otherwise treat it as first-party.
+known-third-party = ["alembic"]

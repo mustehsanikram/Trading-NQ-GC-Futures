@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: trading-nq-gc-service
+    runtime: python
+    plan: starter
+    buildCommand: pip install uv && uv sync --frozen
+    # Migrations run before the server accepts traffic, so a deploy can never
+    # serve requests against a schema it does not expect.
+    startCommand: >-
+      uv run alembic upgrade head &&
+      uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-access-log
+    healthCheckPath: /health
+    envVars:
+      - key: ENV
+        value: prod
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: trading-nq-gc-db
+          property: connectionString
+
+databases:
+  - name: trading-nq-gc-db
+    plan: basic-256mb
+    postgresMajorVersion: "16"

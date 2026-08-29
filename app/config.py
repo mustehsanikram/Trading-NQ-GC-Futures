@@ -1,0 +1,63 @@
+"""Typed application configuration.
+
+Settings are read once at import, and a missing required variable stops the
+process instead of falling back to a default. A trading service that silently
+connects to the wrong database writes fills to the wrong place and stays wrong
+until someone reads the ledger, so failing at startup is the cheap outcome.
+"""
+
+from __future__ import annotations
+
+import sys
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, ValidationError, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    env: Literal["local", "dev", "prod"]
+    database_url: str
+    log_level: str = "INFO"
+    db_pool_size: int = Field(default=5, ge=1, le=20)
+
+    @field_validator("database_url")
+    @classmethod
+    def _require_async_driver(cls, value: str) -> str:
+        """Render hands out `postgres://...`, which the async engine rejects.
+
+        Normalising here means the deployed service works with Render's
+        generated connection string unmodified.
+        """
+        for prefix in ("postgresql://", "postgres://"):
+            if value.startswith(prefix):
+                return "postgresql+asyncpg://" + value[len(prefix) :]
+        return value
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Build settings from the environment. Cached so the process reads once."""
+    # Required fields come from the environment, which the type checker cannot see.
+    return Settings()  # type: ignore[call-arg]
+
+
+def _load_or_exit() -> Settings:
+    try:
+        return get_settings()
+    except ValidationError as exc:
+        print("Configuration error. Fix these environment variables:", file=sys.stderr)
+        for error in exc.errors():
+            variable = str(error["loc"][0]).upper()
+            print(f"  {variable}: {error['msg']}", file=sys.stderr)
+        raise SystemExit(1) from exc
+
+
+settings = _load_or_exit()

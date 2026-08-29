@@ -1,0 +1,21 @@
+# Local development database only. Render provides managed Postgres in
+# deployed environments; nothing here is used there.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: tapp
+      POSTGRES_PASSWORD: tapp
+      POSTGRES_DB: tapp
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tapp"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
