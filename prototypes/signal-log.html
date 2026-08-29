@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signal log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+  .lede {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    max-width: 72ch;
+    margin: 0 0 var(--space-5);
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+  }
+  .chip {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 5px 10px;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-pill);
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .chip:hover { border-color: var(--rule-strong); color: var(--text); }
+  .chip[aria-pressed="true"] {
+    background: var(--accent-bg);
+    border-color: var(--accent);
+    color: var(--accent-hover);
+  }
+  .chip .count { color: var(--faint); margin-left: 6px; }
+
+  .gatecell { display: flex; align-items: center; gap: var(--space-2); }
+  .gatenum {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--faint);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius-pill);
+    padding: 1px 5px;
+  }
+  tr.passed td { border-left: 3px solid transparent; }
+  tr.passed td:first-child { border-left-color: var(--ok); }
+  tr.rejected td:first-child { border-left: 3px solid var(--rule-strong); }
+
+  .gates {
+    display: flex;
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: var(--space-5);
+  }
+  .gatecol {
+    flex: 1;
+    background: var(--surface);
+    padding: var(--space-3);
+    min-width: 0;
+  }
+  .gatecol .n {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--faint);
+  }
+  .gatecol .name {
+    font-size: var(--text-sm);
+    margin: 2px 0 var(--space-2);
+  }
+  .gatecol .killed {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
+  .gatecol .killed.zero { color: var(--faint); }
+  .gatecol .unit {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--faint);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="brand">NQ/GC</span>
+  <nav>
+    <a href="control-room.html">Control room</a>
+    <a href="strategy-detail.html">Strategies</a>
+    <a href="signal-log.html" aria-current="page">Signals</a>
+  </nav>
+  <span class="spacer"></span>
+  <span class="pill ok">System running</span>
+  <span class="clock num">2026-08-29 15:42:07 UTC</span>
+</div>
+
+<main>
+
+  <h2 class="sec">Signal log &middot; today</h2>
+  <p class="lede">
+    Every signal, including the ones that never became an order, with the gate
+    that stopped it. This page exists so &ldquo;why did it not trade today&rdquo;
+    is answerable in under a minute.
+  </p>
+
+  <div class="gates">
+    <div class="gatecol"><div class="n">01</div><div class="name">Intake</div><div class="killed zero num">0</div><div class="unit">rejected</div></div>
+    <div class="gatecol"><div class="n">02</div><div class="name">Regime</div><div class="killed num">18</div><div class="unit">rejected</div></div>
+    <div class="gatecol"><div class="n">03</div><div class="name">Strategy health</div><div class="killed num">4</div><div class="unit">rejected</div></div>
+    <div class="gatecol"><div class="n">04</div><div class="name">Portfolio risk</div><div class="killed zero num">0</div><div class="unit">rejected</div></div>
+    <div class="gatecol"><div class="n">05</div><div class="name">Sizing</div><div class="killed num">3</div><div class="unit">rejected</div></div>
+    <div class="gatecol"><div class="n">06</div><div class="name">Execution</div><div class="killed num">9</div><div class="unit">sent</div></div>
+  </div>
+
+  <div class="filters">
+    <button class="chip" aria-pressed="true">All <span class="count">34</span></button>
+    <button class="chip" aria-pressed="false">Sent <span class="count">9</span></button>
+    <button class="chip" aria-pressed="false">Regime <span class="count">18</span></button>
+    <button class="chip" aria-pressed="false">Health <span class="count">4</span></button>
+    <button class="chip" aria-pressed="false">Sizing <span class="count">3</span></button>
+  </div>
+
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Strategy</th>
+          <th>Symbol</th>
+          <th>Reached</th>
+          <th>Outcome</th>
+          <th class="r">Personal</th>
+          <th class="r">Topstep</th>
+          <th class="r">Apex</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="passed">
+          <td class="mono">15:31:04</td><td class="mono">NQ-ORB-Fade</td><td class="mono">NQZ5</td>
+          <td><div class="gatecell"><span class="gatenum">06</span><span class="dim">Executed</span></div></td>
+          <td><span class="pill ok">Sent</span></td>
+          <td class="r mono">+2</td><td class="r mono faint">0</td><td class="r mono">+1</td>
+        </tr>
+        <tr class="rejected">
+          <td class="mono">15:28:47</td><td class="mono">NQ-Trend-Pull</td><td class="mono">NQZ5</td>
+          <td><div class="gatecell"><span class="gatenum">03</span><span class="dim">Strategy health</span></div></td>
+          <td><span class="pill warn">Rung is Probation, below activation floor</span></td>
+          <td class="r mono faint">&mdash;</td><td class="r mono faint">&mdash;</td><td class="r mono faint">&mdash;</td>
+        </tr>
+        <tr class="rejected">
+          <td class="mono">15:22:19</td><td class="mono">GC-Breakout</td><td class="mono">GCZ5</td>
+          <td><div class="gatecell"><span class="gatenum">02</span><span class="dim">Regime</span></div></td>
+          <td><span class="pill retire">Needs vol expansion, regime is contracting</span></td>
+          <td class="r mono faint">&mdash;</td><td class="r mono faint">&mdash;</td><td class="r mono faint">&mdash;</td>
+        </tr>
+        <tr class="passed">
+          <td class="mono">15:04:52</td><td class="mono">GC-London-Rev</td><td class="mono">GCZ5</td>
+          <td><div class="gatecell"><span class="gatenum">06</span><span class="dim">Executed</span></div></td>
+          <td><span class="pill ok">Sent</span></td>
+          <td class="r mono">+1</td><td class="r mono faint">0</td><td class="r mono">+1</td>
+        </tr>
+        <tr class="rejected">
+          <td class="mono">14:58:11</td><td class="mono">NQ-ORB-Fade</td><td class="mono">NQZ5</td>
+          <td><div class="gatecell"><span class="gatenum">05</span><span class="dim">Sizing</span></div></td>
+          <td><span class="pill warn">Topstep within 10% of floor, size rounded to 0</span></td>
+          <td class="r mono">+1</td><td class="r mono faint">0</td><td class="r mono">+1</td>
+        </tr>
+        <tr class="rejected">
+          <td class="mono">14:41:33</td><td class="mono">NQ-VWAP-Rev</td><td class="mono">NQZ5</td>
+          <td><div class="gatecell"><span class="gatenum">03</span><span class="dim">Strategy health</span></div></td>
+          <td><span class="pill neutral">Rung is Paper, logged at zero size</span></td>
+          <td class="r mono faint">0</td><td class="r mono faint">0</td><td class="r mono faint">0</td>
+        </tr>
+        <tr class="rejected">
+          <td class="mono">14:12:08</td><td class="mono">GC-London-Rev</td><td class="mono">GCZ5</td>
+          <td><div class="gatecell"><span class="gatenum">02</span><span class="dim">Regime</span></div></td>
+          <td><span class="pill neutral">Session is NY, strategy is London only</span></td>
+          <td class="r mono faint">&mdash;</td><td class="r mono faint">&mdash;</td><td class="r mono faint">&mdash;</td>
+        </tr>
+        <tr class="rejected">
+          <td class="mono">13:55:40</td><td class="mono">NQ-Trend-Pull</td><td class="mono">NQZ5</td>
+          <td><div class="gatecell"><span class="gatenum">02</span><span class="dim">Regime</span></div></td>
+          <td><span class="pill neutral">Needs trend, regime is chop</span></td>
+          <td class="r mono faint">&mdash;</td><td class="r mono faint">&mdash;</td><td class="r mono faint">&mdash;</td>
+        </tr>
+        <tr class="passed">
+          <td class="mono">13:07:26</td><td class="mono">NQ-ORB-Fade</td><td class="mono">NQZ5</td>
+          <td><div class="gatecell"><span class="gatenum">06</span><span class="dim">Executed</span></div></td>
+          <td><span class="pill ok">Sent, filled 1.9 ticks wide</span></td>
+          <td class="r mono">+2</td><td class="r mono">+1</td><td class="r mono">+1</td>
+        </tr>
+        <tr class="rejected">
+          <td class="mono">09:28:02</td><td class="mono">NQ-ORB-Fade</td><td class="mono">NQZ5</td>
+          <td><div class="gatecell"><span class="gatenum">02</span><span class="dim">Regime</span></div></td>
+          <td><span class="pill crit">Event blackout, 2 min to open</span></td>
+          <td class="r mono faint">&mdash;</td><td class="r mono faint">&mdash;</td><td class="r mono faint">&mdash;</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p class="lede" style="margin-top: var(--space-4)">
+    Note the 14:58 row: one signal, three different answers. The same intent
+    produced two contracts on Personal, one on Apex, and nothing on Topstep,
+    because each account evaluated it against its own floor.
+  </p>
+
+</main>
+
+</body>
+</html>

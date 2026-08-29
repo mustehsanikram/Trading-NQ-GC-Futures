@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+  .statusrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+    margin-bottom: var(--space-5);
+  }
+  .regime {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+  }
+  .regime .label {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .regime .value {
+    font-family: var(--font-mono);
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
+
+  .accounts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: var(--space-3);
+    margin-bottom: var(--space-6);
+  }
+  .acct-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--space-3);
+  }
+  .acct-name { font-weight: 600; }
+  .acct-figure {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-hero);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  .acct-caption {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--faint);
+    margin-top: var(--space-2);
+  }
+  .floorbar {
+    height: 6px;
+    background: var(--raised);
+    border-radius: 1px;
+    margin-top: var(--space-3);
+    overflow: hidden;
+  }
+  .floorbar span { display: block; height: 100%; }
+  .acct-meta {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--faint);
+    margin-top: var(--space-2);
+  }
+
+  .cols {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+  }
+  @media (min-width: 1100px) {
+    .cols { grid-template-columns: 1.6fr 1fr; }
+  }
+
+  .feed { list-style: none; margin: 0; padding: 0; }
+  .feed li {
+    display: flex;
+    gap: var(--space-3);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .feed li:last-child { border-bottom: none; }
+  .feed time {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--faint);
+    white-space: nowrap;
+    padding-top: 2px;
+  }
+  .feed .what { font-size: var(--text-sm); }
+  .feed .what b { font-weight: 600; }
+  .feed .rule-hit { color: var(--muted); display: block; font-size: var(--text-xs); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="brand">NQ/GC</span>
+  <nav>
+    <a href="control-room.html" aria-current="page">Control room</a>
+    <a href="strategy-detail.html">Strategies</a>
+    <a href="signal-log.html">Signals</a>
+  </nav>
+  <span class="spacer"></span>
+  <span class="pill ok">System running</span>
+  <span class="clock num">2026-08-29 15:42:07 UTC</span>
+</div>
+
+<main>
+
+  <div class="statusrow">
+    <div class="regime">
+      <span class="label">Regime</span>
+      <span class="value">CHOP / VOL-CONTRACTING</span>
+      <span class="label num">held 4h 12m</span>
+    </div>
+    <div class="regime">
+      <span class="label">Next event</span>
+      <span class="value">PCE 17h 48m</span>
+    </div>
+    <div class="regime">
+      <span class="label">Strategies live</span>
+      <span class="value num">2 of 5</span>
+    </div>
+  </div>
+
+  <h2 class="sec">Accounts &middot; distance to floor</h2>
+  <div class="accounts">
+
+    <div class="card striped striped-ok">
+      <div class="acct-head">
+        <span class="acct-name">Personal</span>
+        <span class="pill neutral">No floor</span>
+      </div>
+      <div class="acct-figure">$48,210</div>
+      <div class="acct-caption">Account balance</div>
+      <div class="acct-meta"><span>Open risk $420</span><span>Day P&amp;L +$180</span></div>
+    </div>
+
+    <div class="card striped striped-warn">
+      <div class="acct-head">
+        <span class="acct-name">Topstep 50K</span>
+        <span class="pill warn">Near floor</span>
+      </div>
+      <div class="acct-figure" style="color: var(--warn)">$160</div>
+      <div class="acct-caption">To trailing floor</div>
+      <div class="floorbar"><span style="width: 8%; background: var(--warn)"></span></div>
+      <div class="acct-meta"><span>Floor $47,840</span><span>Peak $49,840</span></div>
+    </div>
+
+    <div class="card striped striped-ok">
+      <div class="acct-head">
+        <span class="acct-name">Apex 100K</span>
+        <span class="pill ok">Healthy</span>
+      </div>
+      <div class="acct-figure">$2,950</div>
+      <div class="acct-caption">To trailing floor</div>
+      <div class="floorbar"><span style="width: 98%; background: var(--ok)"></span></div>
+      <div class="acct-meta"><span>Floor $97,050</span><span>Peak $100,000</span></div>
+    </div>
+
+  </div>
+
+  <div class="cols">
+
+    <section>
+      <h2 class="sec">Strategy ladder</h2>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Strategy</th>
+              <th>Rung</th>
+              <th>Regime fit</th>
+              <th class="r">Live mean R</th>
+              <th class="r">vs baseline</th>
+              <th class="r">Trades/wk</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono">NQ-ORB-Fade</td>
+              <td><span class="pill ok">Live full</span></td>
+              <td class="dim">chop</td>
+              <td class="r mono">+0.34</td>
+              <td class="r mono delta-good">+0.02</td>
+              <td class="r mono">11.4</td>
+            </tr>
+            <tr>
+              <td class="mono">GC-London-Rev</td>
+              <td><span class="pill ok">Live small</span></td>
+              <td class="dim">chop, low vol</td>
+              <td class="r mono">+0.19</td>
+              <td class="r mono delta-bad">-0.08</td>
+              <td class="r mono">6.2</td>
+            </tr>
+            <tr>
+              <td class="mono">NQ-Trend-Pull</td>
+              <td><span class="pill warn">Probation</span></td>
+              <td class="dim">trend</td>
+              <td class="r mono">-0.11</td>
+              <td class="r mono delta-bad">-0.47</td>
+              <td class="r mono">3.1</td>
+            </tr>
+            <tr>
+              <td class="mono">NQ-VWAP-Rev</td>
+              <td><span class="pill neutral">Paper</span></td>
+              <td class="dim">chop</td>
+              <td class="r mono">+0.28</td>
+              <td class="r mono faint">n/a</td>
+              <td class="r mono">9.7</td>
+            </tr>
+            <tr>
+              <td class="mono faint">GC-Breakout</td>
+              <td><span class="pill retire">Retired</span></td>
+              <td class="faint">vol expansion</td>
+              <td class="r mono faint">-0.31</td>
+              <td class="r mono faint">-0.66</td>
+              <td class="r mono faint">1.8</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 class="sec" style="margin-top: var(--space-5)">Open positions</h2>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Account</th><th>Symbol</th><th class="r">Qty</th>
+              <th class="r">Avg</th><th class="r">Last</th><th class="r">Open P&amp;L</th>
+              <th>Strategy</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Personal</td><td class="mono">NQZ5</td><td class="r mono">+2</td>
+              <td class="r mono">24,318.25</td><td class="r mono">24,327.75</td>
+              <td class="r mono delta-good">+$380</td><td class="mono dim">NQ-ORB-Fade</td>
+            </tr>
+            <tr>
+              <td>Apex 100K</td><td class="mono">NQZ5</td><td class="r mono">+1</td>
+              <td class="r mono">24,319.00</td><td class="r mono">24,327.75</td>
+              <td class="r mono delta-good">+$175</td><td class="mono dim">NQ-ORB-Fade</td>
+            </tr>
+            <tr>
+              <td>Topstep 50K</td><td class="faint" colspan="6">Flat &mdash; sizing returned 0, within 8% of trailing floor</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="sec">Recent events</h2>
+      <div class="card">
+        <ul class="feed">
+          <li>
+            <time>15:38</time>
+            <span class="what">
+              <b>NQ-Trend-Pull</b> demoted to Probation
+              <span class="rule-hit">CUSUM crossed lower threshold at trade 47</span>
+            </span>
+          </li>
+          <li>
+            <time>15:12</time>
+            <span class="what">
+              <b>Topstep 50K</b> sizing floor guard engaged
+              <span class="rule-hit">Distance to floor $160, below 10% band</span>
+            </span>
+          </li>
+          <li>
+            <time>14:55</time>
+            <span class="what">
+              Regime changed to <b>CHOP / VOL-CONTRACTING</b>
+              <span class="rule-hit">3 consecutive confirmations, ATR pct 22</span>
+            </span>
+          </li>
+          <li>
+            <time>13:07</time>
+            <span class="what">
+              <b>GC-London-Rev</b> slippage above assumption
+              <span class="rule-hit">2.1 ticks realized vs 1.0 assumed, 12h window</span>
+            </span>
+          </li>
+          <li>
+            <time>09:30</time>
+            <span class="what">
+              Reconciliation clean
+              <span class="rule-hit">3 accounts, positions matched broker</span>
+            </span>
+          </li>
+        </ul>
+      </div>
+
+      <h2 class="sec" style="margin-top: var(--space-5)">Today</h2>
+      <div class="card">
+        <table style="min-width: 0">
+          <tbody>
+            <tr><td class="dim">Signals received</td><td class="r mono">34</td></tr>
+            <tr><td class="dim">Orders sent</td><td class="r mono">9</td></tr>
+            <tr><td class="dim">Rejected at gate</td><td class="r mono">25</td></tr>
+            <tr><td class="dim">Halts</td><td class="r mono">0</td></tr>
+            <tr><td class="dim">Avg slippage</td><td class="r mono">1.4 ticks</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+</body>
+</html>
