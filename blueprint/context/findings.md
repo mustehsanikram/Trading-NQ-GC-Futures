@@ -7,46 +7,6 @@
 > finding is `open` or `fixed`, then archives resolved findings with the work
 > and resets this file.
 
-### F-01 [P1] fixed - Failed requests produce no structured log line
-
-**File:** app/logging.py:37
-**Found:** 2026-08-29 by /audit (scope: full; lens: quality, security, performance, tests)
-**Why it matters:** `call_next` is awaited outside any `try`, so an exception
-propagates before the log call is reached. The requests most worth logging are
-the ones that fail, and they are invisible. Observed this session: a server
-handled two requests, one 200 and one 500, and emitted exactly one `request`
-event. The 500 left only an unstructured traceback. Error responses also carry
-no `x-request-id`, so a caller cannot correlate a failure with anything.
-Build-plan item 25 reads these logs for alerting.
-**Suggested fix:** Wrap `call_next` in `try/except`, emit the event with
-`status=500` and the exception type on failure, re-raise, and set the header in
-both paths.
-**Resolution:** Repaired in `app/logging.py`: `call_next` is now wrapped, a
-`request` event with `status=500` and `error_type` is emitted via
-`log.exception` before the exception is re-raised, and the success path is
-unchanged. Covered by `tests/test_logging.py`, verified meaningful by stashing
-the fix and confirming the new test fails against the committed code
-(0 events captured) and passes against the repair. Suite: 6 passed.
-
-Residual, deliberately not repaired: `x-request-id` is still absent from
-framework-generated 500 responses. Setting it needs a global exception handler
-returning its own response, which changes error semantics for every route.
-Raised here for the re-review to judge rather than folded into a P1 repair.
-
-**Re-review 2026-08-29 (scope: current; all lenses): stays `fixed`, not closed.**
-The original defect is gone and confirmed: a raising handler now emits exactly
-one `request` event with `status=500`, and the test fails against the pre-repair
-code. However the repair introduced a new defect in the same code path, recorded
-as F-07: `log.exception` renders `"exc_info": true` with no traceback, because
-the processor chain has no `format_exc_info`. A closing verdict requires that the
-repair introduce no new defect, so this entry stays blocked until F-07 is
-repaired. Both live on the same two lines; one change clears both.
-
-Reviewer's judgment on the residual above: the missing `x-request-id` on
-framework-generated 500 responses is a design decision about error semantics,
-not a defect, and does **not** keep this finding open. If it is wanted later it
-belongs in its own entry.
-
 ### F-02 [P2] open - Connection pool is unbounded relative to the Render plan and never disposed
 
 **File:** app/db.py:21
@@ -109,23 +69,6 @@ here.
 add a test opening and closing a session against the local database now.
 **Resolution:**
 
-### F-07 [P2] fixed - Exception logging claims a traceback it does not carry
-
-**File:** app/logging.py:44
-**Found:** 2026-08-29 by /audit (scope: current; lens: quality, tests)
-**Why it matters:** The F-01 repair uses `log.exception`, but the processor chain
-in `configure_logging` has no `structlog.processors.format_exc_info`. The event
-dict's `exc_info=True` is serialised by `JSONRenderer` as the literal boolean, so
-the emitted line reads `"exc_info": true` and carries no stack trace. Verified by
-running the configured logger against a raised exception. This is worse than
-silence: a log consumer sees a field asserting exception detail is present when
-none is. `log.exception` was chosen precisely to capture the traceback and does
-not.
-**Suggested fix:** Add `structlog.processors.format_exc_info` to the processor
-list ahead of `JSONRenderer`, and assert on the rendered output rather than the
-captured event dict so the pipeline itself is covered.
-**Resolution:** Repaired in `app/logging.py`: `structlog.processors.format_exc_info` added ahead of `JSONRenderer`, and the chain extracted into `build_processors()` so it can be exercised directly. Verified against the configured logger: the line now carries an `exception` field with the full traceback and no longer carries `exc_info`. Regression-proofed by deleting the processor and confirming `test_rendered_exception_carries_the_traceback` fails, then restoring. Suite: 8 passed.
-
 ### F-08 [P3] fixed - Logging tests bypass the configured processor chain
 
 **File:** tests/test_logging.py:38
@@ -140,3 +83,25 @@ and level processors with no coverage at all.
 one test that runs `configure_logging`, emits through the real chain, and asserts
 on parsed JSON output.
 **Resolution:** Repaired in `tests/test_logging.py`: added `_render_through_real_chain`, which runs an event through `build_processors()` and parses the rendered JSON. Two tests now assert on operator-visible output (traceback presence, and the event/status/level/timestamp fields). The `capture_logs` tests are kept for middleware behaviour.
+
+**Re-review 2026-08-29: stays `fixed`, not closed.** The chain is now genuinely
+exercised, but the repair introduced F-09 in the test it added. Held to the same
+rule that kept F-01 open last pass: a repair does not close while it has
+introduced a live defect, regardless of severity. Non-blocking at P3; clears when
+F-09 is fixed.
+
+### F-09 [P3] open - Test fixture pairs a success status with an error log level
+
+**File:** tests/test_logging.py:65
+**Found:** 2026-08-29 by /audit (scope: current; lens: tests)
+**Why it matters:** `_render_through_real_chain` hard-codes `method_name` as
+`"error"`, so `test_rendered_event_carries_the_fields_an_operator_greps` feeds
+`status: 204` through the chain and asserts `level == "error"`. Verified that the
+real code logs a 204 through `log.info`, which renders `level: "info"`; only a
+failure renders `"error"`. The assertion is true of the chain and false of the
+combination it claims to represent, so the suite now encodes a state that cannot
+occur in production and would mislead anyone debugging log levels.
+**Suggested fix:** Give the helper a `method_name` parameter, pass `"info"` for
+the success case and `"error"` for the failure case, and assert the level each
+path actually produces.
+**Resolution:**
