@@ -7,7 +7,7 @@
 > finding is `open` or `fixed`, then archives resolved findings with the work
 > and resets this file.
 
-### F-02 [P2] open - Connection pool is unbounded relative to the Render plan and never disposed
+### F-02 [P2] fixed - Connection pool is unbounded relative to the Render plan and never disposed
 
 **File:** app/db.py:21
 **Found:** 2026-08-29 by /audit (scope: full; lens: performance)
@@ -19,7 +19,7 @@ engine at shutdown, so overlapping instances during a rolling deploy can stack
 pools and exhaust the limit.
 **Suggested fix:** Set `max_overflow` explicitly from config, and dispose the
 engine in a FastAPI lifespan shutdown handler.
-**Resolution:**
+**Resolution:** Repaired. `db_max_overflow` added to config (default 5, was SQLAlchemy's implicit 10), passed to `create_async_engine`, so the per-instance ceiling drops from 15 to 10 connections. A FastAPI lifespan handler now disposes the engine on shutdown. Verified by reading the live pool bounds back (pool_size 5, max_overflow 5) and by driving the real ASGI lifespan context to completion, which emitted `engine_disposed`. Covered by `tests/test_db.py`. Suite: 15 passed.
 
 ### F-03 [P2] open - The one function with a proven defect has no test
 

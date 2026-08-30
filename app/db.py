@@ -21,6 +21,7 @@ from app.config import settings
 engine: AsyncEngine = create_async_engine(
     settings.database_url,
     pool_size=settings.db_pool_size,
+    max_overflow=settings.db_max_overflow,
     # Managed Postgres drops idle connections; without this the first query
     # after an idle period fails instead of reconnecting.
     pool_pre_ping=True,

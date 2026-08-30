@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 import structlog
 from fastapi import FastAPI, Response
@@ -35,10 +37,22 @@ async def _database_reachable() -> bool:
     return True
 
 
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    yield
+    # Without this the pool's connections are only released when the process
+    # dies. During a rolling deploy the old and new instances overlap, and a
+    # small managed Postgres runs out of connection slots before the old one
+    # exits.
+    await engine.dispose()
+    structlog.get_logger("app").info("engine_disposed")
+
+
 def create_app() -> FastAPI:
     configure_logging(settings.log_level)
 
     app = FastAPI(
+        lifespan=lifespan,
         title="Trading NQ/GC decision service",
         version="0.1.0",
         # Interactive docs describe every endpoint, including the order path.
