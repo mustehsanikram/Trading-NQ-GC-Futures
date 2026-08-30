@@ -36,7 +36,7 @@ tested module is `app/config.py`.
 that the healthy path yields the `ok` shape.
 **Resolution:**
 
-### F-04 [P2] open - Local Postgres is published on all interfaces with trivial credentials
+### F-04 [P2] fixed - Local Postgres is published on all interfaces with trivial credentials
 
 **File:** docker-compose.yml:11
 **Found:** 2026-08-29 by /audit (scope: full; lens: security)
@@ -45,7 +45,7 @@ with the committed development credentials, any host on the same network can
 reach the database. Harmless while it holds nothing, and this repo is about to
 hold trade records.
 **Suggested fix:** Change the mapping to `"127.0.0.1:5432:5432"`.
-**Resolution:**
+**Resolution:** Repaired in `docker-compose.yml`: the published port is now bound to loopback. Verified by recreating the container and reading the mapping back as `127.0.0.1:5432->5432/tcp` instead of `0.0.0.0`. App connectivity unaffected: alembic reports head, suite 8 passed. Awaiting `/audit` re-review to close.
 
 ### F-05 [P3] open - Module name shadows the standard library
 
