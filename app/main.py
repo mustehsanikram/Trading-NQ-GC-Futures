@@ -13,6 +13,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.db import engine
 from app.logging import configure_logging, log_requests
+from app.signals import router as signals_router
 
 # An unreachable host hangs rather than refusing, so the check needs its own
 # deadline. Render polls this endpoint; a hanging check reads as a dead service.
@@ -62,6 +63,7 @@ def create_app() -> FastAPI:
     )
 
     app.middleware("http")(log_requests)
+    app.include_router(signals_router)
 
     @app.get("/health/live")
     async def liveness() -> dict[str, str]:

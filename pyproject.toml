@@ -15,6 +15,9 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    # ASGI transport for testing the endpoint over real HTTP rather than by
+    # calling handlers directly.
+    "httpx>=0.28",
     "pytest>=8.3",
     # The service is async throughout, so the next test written will need this.
     "pytest-asyncio>=0.24",

@@ -20,6 +20,7 @@ from sqlalchemy.pool import NullPool
 
 os.environ.setdefault("ENV", "local")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://tapp:tapp@localhost:5432/tapp")
+os.environ.setdefault("TRADINGVIEW_WEBHOOK_SECRET", "test-secret-at-least-16-chars")
 
 
 @pytest.fixture
@@ -46,7 +47,18 @@ async def db_session():
         pytest.skip(f"local Postgres not reachable: {type(exc).__name__}: {exc}")
 
     transaction = await connection.begin()
-    session = AsyncSession(bind=connection)
+    # The endpoint under test calls session.commit(). Without a savepoint that
+    # would commit this connection's transaction and defeat the rollback, so the
+    # test would leave rows behind in the development database.
+    # expire_on_commit mirrors the application SessionFactory. Without it the
+    # test session expires attributes on commit and a handler reading one back
+    # fails in a way production never would, which is a fixture lying about the
+    # code under test.
+    session = AsyncSession(
+        bind=connection,
+        join_transaction_mode="create_savepoint",
+        expire_on_commit=False,
+    )
     try:
         yield session
     finally:
@@ -55,3 +67,26 @@ async def db_session():
             await transaction.rollback()
         await connection.close()
         await engine.dispose()
+
+
+@pytest.fixture
+async def client(db_session):
+    """An HTTP client speaking to the real app over ASGI.
+
+    The session dependency is overridden so requests land in the same rolled-back
+    transaction as the rest of the test, rather than writing to the development
+    database.
+    """
+    from httpx import ASGITransport, AsyncClient
+
+    from app.db import get_session
+    from app.main import app
+
+    app.dependency_overrides[get_session] = lambda: db_session
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://testserver"
+        ) as http_client:
+            yield http_client
+    finally:
+        app.dependency_overrides.clear()

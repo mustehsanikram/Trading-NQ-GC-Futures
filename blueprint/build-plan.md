@@ -27,7 +27,7 @@ regardless of how good the strategies are.
 
 - [x] 1. Python decision service skeleton on Render with managed Postgres. Health check, structured logging, config from environment. No trading logic yet.
 - [x] 2. Trade record schema. Every fill stores: strategy key, strategy git SHA, regime label in force, account, intended price, filled price, realized slippage, R multiple, timestamps. This table is the input to every decay mechanism later in this plan.
-- [ ] 3. Signal intake endpoint. Receives TradingView webhooks, persists before processing, rejects on staleness (>2s) and on replayed idempotency key.
+- [x] 3. Signal intake endpoint. Receives TradingView webhooks, persists before processing, rejects on staleness (>2s) and on replayed idempotency key.
 
 ## Safety
 
