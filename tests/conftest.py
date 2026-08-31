@@ -20,6 +20,7 @@ from sqlalchemy.pool import NullPool
 
 os.environ.setdefault("ENV", "local")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://tapp:tapp@localhost:5432/tapp")
+os.environ.setdefault("TRADINGVIEW_WEBHOOK_SECRET", "test-secret-at-least-16-chars")
 
 
 @pytest.fixture

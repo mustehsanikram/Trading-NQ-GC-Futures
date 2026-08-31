@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     # size above allows 15 connections per instance; a small managed Postgres
     # plan does not have that to spare once a rolling deploy overlaps two of them.
     db_max_overflow: int = Field(default=5, ge=0, le=20)
+    # An unauthenticated order-intake endpoint is the worst failure this service
+    # can have, so the secret is required rather than optional: the process will
+    # not start without one.
+    tradingview_webhook_secret: str = Field(min_length=16)
 
     @field_validator("database_url")
     @classmethod
