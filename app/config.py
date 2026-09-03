@@ -12,7 +12,7 @@ import sys
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, ValidationError, field_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -46,6 +46,37 @@ class Settings(BaseSettings):
     # In-process and per instance. See app/ratelimit.py for what that does and
     # does not protect against.
     signal_rate_limit_per_minute: int = Field(default=60, ge=1)
+
+    # Tradovate. Required rather than optional: an observer that silently
+    # observes nothing is worse than one that refuses to start, because a client
+    # returning no positions is indistinguishable from an account that is flat.
+    #
+    # No default environment on purpose. Defaulting to demo means a production
+    # deploy quietly reconciles against the wrong account, which is worse than
+    # not running; defaulting to live is worse still. The choice is stated.
+    tradovate_environment: Literal["demo", "live"]
+    tradovate_username: str
+    tradovate_password: SecretStr
+    tradovate_app_id: str
+    tradovate_cid: str
+    tradovate_secret: SecretStr
+    tradovate_account_id: str
+    broker_poll_interval_seconds: int = Field(default=60, ge=5)
+
+    @property
+    def tradovate_base_url(self) -> str:
+        """Derived from the environment rather than configured directly.
+
+        A free-text URL can be typo'd into pointing somewhere unexpected, and
+        this same client will place orders once 4b and item 5 land.
+
+        > TODO (confirm): these hosts are written from the documented API and
+        > have not been called. See D5 in the feature spec.
+        """
+        return {
+            "demo": "https://demo.tradovateapi.com/v1",
+            "live": "https://live.tradovateapi.com/v1",
+        }[self.tradovate_environment]
 
     @field_validator("database_url")
     @classmethod

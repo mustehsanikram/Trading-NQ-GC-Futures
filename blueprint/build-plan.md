@@ -35,6 +35,8 @@ Deliberately ahead of strategy sophistication. A clever bot with no reconciliati
 loses more than a dumb one with a kill switch.
 
 - [ ] 4. Broker reconciliation loop. Poll Tradovate for actual positions, compare against expected state, halt and notify on mismatch. Broker is the source of truth.
+  - [x] 4a. Observe broker positions. Tradovate client, positions table, polling loop. Read-only: records what the broker reports, with no comparison and no halt. Stands alone because it needs nothing this service has not already built.
+  - [ ] 4b. Reconcile and halt. Compare observed against expected, model which positions this service is responsible for versus which it merely sees, halt and notify on mismatch. Needs expected state, so it follows order placement (items 5-6).
 - [ ] 5. Per-account risk engine, personal account. One signal produces a size or a rejection, evaluated against that account's own state.
 - [ ] 6. Prop account constraints. Trailing drawdown floor modeled as live state that moves on unrealized equity peak, daily loss limit, flat-by-time, max contracts. Size against distance-to-floor, never against balance.
 - [ ] 7. Kill switch framework at four levels: global, account, strategy, instrument. Each triggerable on demand for drills.

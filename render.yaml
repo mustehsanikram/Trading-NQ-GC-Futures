@@ -19,6 +19,20 @@ services:
         value: "5"
       - key: TRADINGVIEW_WEBHOOK_SECRET
         sync: false
+      - key: TRADOVATE_ENVIRONMENT
+        sync: false
+      - key: TRADOVATE_USERNAME
+        sync: false
+      - key: TRADOVATE_PASSWORD
+        sync: false
+      - key: TRADOVATE_APP_ID
+        sync: false
+      - key: TRADOVATE_CID
+        sync: false
+      - key: TRADOVATE_SECRET
+        sync: false
+      - key: TRADOVATE_ACCOUNT_ID
+        sync: false
       - key: DATABASE_URL
         fromDatabase:
           name: trading-nq-gc-db

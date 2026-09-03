@@ -21,6 +21,15 @@ from sqlalchemy.pool import NullPool
 os.environ.setdefault("ENV", "local")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://tapp:tapp@localhost:5432/tapp")
 os.environ.setdefault("TRADINGVIEW_WEBHOOK_SECRET", "test-secret-at-least-16-chars")
+# Tradovate credentials are required config. These are placeholders: no test
+# opens a connection to Tradovate, and step 3 onward drives a fake transport.
+os.environ.setdefault("TRADOVATE_ENVIRONMENT", "demo")
+os.environ.setdefault("TRADOVATE_USERNAME", "test-user")
+os.environ.setdefault("TRADOVATE_PASSWORD", "test-password")
+os.environ.setdefault("TRADOVATE_APP_ID", "test-app")
+os.environ.setdefault("TRADOVATE_CID", "0000")
+os.environ.setdefault("TRADOVATE_SECRET", "test-secret")
+os.environ.setdefault("TRADOVATE_ACCOUNT_ID", "TEST000000")
 
 
 @pytest.fixture(autouse=True)

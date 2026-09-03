@@ -15,9 +15,18 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import DateTime, Index, Integer, Numeric, SmallInteger, String
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    SmallInteger,
+    String,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -126,4 +135,80 @@ class Signal(Base):
         # Serves the "what did this strategy do today" query, which is how the
         # rejection record actually gets read.
         Index("ix_signals_strategy_received_ts", "strategy_key", "received_ts"),
+    )
+
+
+class SnapshotStatus(enum.StrEnum):
+    OK = "ok"
+    FAILED = "failed"
+
+
+class BrokerPositionSnapshot(Base):
+    """One poll of the broker, successful or not.
+
+    A failed poll is a row, not an absence. If a fetch that could not
+    authenticate simply wrote nothing, the account would read as flat, and the
+    reconciliation this feeds would compare flat against flat and report health
+    while knowing nothing. The check constraint below makes that structural
+    rather than a convention someone can forget.
+    """
+
+    __tablename__ = "broker_position_snapshots"
+
+    snapshot_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    account_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    failure_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    positions: Mapped[list[BrokerPosition]] = relationship(
+        back_populates="snapshot", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        # A failure without a reason is unreadable later, and a success carrying
+        # one is a contradiction. Enforced here so no code path can write either.
+        CheckConstraint(
+            "(status = 'failed' AND failure_reason IS NOT NULL)"
+            " OR (status = 'ok' AND failure_reason IS NULL)",
+            name="ck_snapshot_reason_matches_status",
+        ),
+        Index("ix_broker_snapshots_account_fetched_at", "account_id", "fetched_at"),
+    )
+
+
+class BrokerPosition(Base):
+    """What the broker reported holding, at one instant.
+
+    Append-only alongside its snapshot rather than a mutable current-state row:
+    the position history is what the crowding metric and attribution eventually
+    read, and overwriting a current row throws that away.
+    """
+
+    __tablename__ = "broker_positions"
+
+    position_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    # A real foreign key, unlike the deliberately absent ones on trades and
+    # signals: both sides of this relationship land in the same migration, so
+    # there is no referent that does not exist yet.
+    snapshot_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("broker_position_snapshots.snapshot_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    symbol: Mapped[str] = mapped_column(String(32), nullable=False)
+    # Signed: negative is short. A separate side column would allow a quantity
+    # and a side that disagree.
+    net_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    avg_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+
+    snapshot: Mapped[BrokerPositionSnapshot] = relationship(back_populates="positions")
+
+    __table_args__ = (
+        # Postgres does not index a foreign key column automatically, and every
+        # read of this table goes through its snapshot.
+        Index("ix_broker_positions_snapshot_id", "snapshot_id"),
     )
