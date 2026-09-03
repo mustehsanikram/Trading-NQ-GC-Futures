@@ -7,46 +7,6 @@
 > finding is `open` or `fixed`, then archives resolved findings with the work
 > and resets this file.
 
-### F-02 [P2] fixed - Connection pool is unbounded relative to the Render plan and never disposed
-
-**File:** app/db.py:21
-**Found:** 2026-08-29 by /audit (scope: full; lens: performance)
-**Why it matters:** `pool_size=5` is set but `max_overflow` is left at
-SQLAlchemy's default of 10, so each instance can open 15 connections. The
-`render.yaml` start command also runs `alembic upgrade head` on boot, taking
-another. `basic-256mb` Postgres allows few connections, and nothing disposes the
-engine at shutdown, so overlapping instances during a rolling deploy can stack
-pools and exhaust the limit.
-**Suggested fix:** Set `max_overflow` explicitly from config, and dispose the
-engine in a FastAPI lifespan shutdown handler.
-**Resolution:** Repaired. `db_max_overflow` added to config (default 5, was SQLAlchemy's implicit 10), passed to `create_async_engine`, so the per-instance ceiling drops from 15 to 10 connections. A FastAPI lifespan handler now disposes the engine on shutdown. Verified by reading the live pool bounds back (pool_size 5, max_overflow 5) and by driving the real ASGI lifespan context to completion, which emitted `engine_disposed`. Covered by `tests/test_db.py`. Suite: 15 passed.
-
-### F-03 [P2] open - The one function with a proven defect has no test
-
-**File:** app/main.py:20
-**Found:** 2026-08-29 by /audit (scope: full; lens: tests)
-**Why it matters:** `_database_reachable` shipped a real bug this session: it
-caught `SQLAlchemyError`, missed `ConnectionRefusedError`, and returned 500
-instead of 503. A test command is declared and the gate is on, yet this function
-has no coverage and neither does the health response shape, which
-`project-overview.md` declares load-bearing for item 25's alerting. The only
-tested module is `app/config.py`.
-**Suggested fix:** Test that a raising connection yields
-`{"status": "degraded", "checks": {"database": "fail"}}` with status 503, and
-that the healthy path yields the `ok` shape.
-**Resolution:**
-
-### F-04 [P2] fixed - Local Postgres is published on all interfaces with trivial credentials
-
-**File:** docker-compose.yml:11
-**Found:** 2026-08-29 by /audit (scope: full; lens: security)
-**Why it matters:** `"5432:5432"` binds to `0.0.0.0`, not loopback. Combined
-with the committed development credentials, any host on the same network can
-reach the database. Harmless while it holds nothing, and this repo is about to
-hold trade records.
-**Suggested fix:** Change the mapping to `"127.0.0.1:5432:5432"`.
-**Resolution:** Repaired in `docker-compose.yml`: the published port is now bound to loopback. Verified by recreating the container and reading the mapping back as `127.0.0.1:5432->5432/tcp` instead of `0.0.0.0`. App connectivity unaffected: alembic reports head, suite 8 passed. Awaiting `/audit` re-review to close.
-
 ### F-05 [P3] open - Module name shadows the standard library
 
 **File:** app/logging.py:1
@@ -57,14 +17,15 @@ for readers and for any tooling that assumes otherwise.
 **Suggested fix:** Rename to `app/log_setup.py`, or accept deliberately.
 **Resolution:**
 
-### F-06 [P3] open - Session dependency is unused and untested
+### F-06 [P3] open - Session dependency is never exercised by the suite
 
 **File:** app/db.py:32
 **Found:** 2026-08-29 by /audit (scope: full; lens: quality, tests)
-**Why it matters:** `get_session` has no callers. It is deliberate contract-first
-groundwork for item 3, and it also means the first real use will be its first
-exercise, with any defect surfacing inside another feature's work rather than
-here.
+**Why it matters:** Corrected 2026-08-31: `get_session` now has a caller
+(`app/signals.py:50`), so the "unused" half of this finding is stale. The
+coverage half stands and is now sharper: every test overrides the dependency
+(`tests/conftest.py:85`), so the real `get_session` generator, including its
+cleanup path, is never executed by the suite.
 **Suggested fix:** Leave it and cover it with the first handler that uses it, or
 add a test opening and closing a session against the local database now.
 **Resolution:**
@@ -104,4 +65,42 @@ occur in production and would mislead anyone debugging log levels.
 **Suggested fix:** Give the helper a `method_name` parameter, pass `"info"` for
 the success case and `"error"` for the failure case, and assert the level each
 path actually produces.
+**Resolution:**
+
+### F-14 [P3] open - A fixed window allows twice the limit across its boundary
+
+**File:** app/ratelimit.py:44
+**Found:** 2026-09-03 by /audit (scope: current; lens: performance, security)
+**Why it matters:** All keys share one `_window_start`, so the counter clears for
+everyone at once. Measured: with a limit of 3, three requests are allowed at
+t=59.9 and three more at t=60.0, six inside 0.1 seconds. This is inherent to a
+fixed window rather than a coding error, and the name says so, but the effective
+short-term ceiling is twice the configured number and nothing records that.
+
+A second property from the same design: the key table clears each window, so a
+caller flooding at the start of a window can fill the 10,000-key cap before a
+legitimate sender's first request arrives, and that sender is then refused until
+the next window. Measured: a new key is refused once the table is full. It takes
+10,000 distinct sources to reach, at which point a per-process limit is not the
+defence anyway.
+**Suggested fix:** Either accept both and say so where the limit is configured,
+or move to a sliding window keyed per caller with per-key expiry.
+**Resolution:**
+### F-16 [P3] open - Redaction only walks the top level of the payload
+
+**File:** app/signals.py:44
+**Found:** 2026-09-03 by /audit (scope: current; lens: security)
+**Why it matters:** `_storable` is a single dict comprehension over top-level
+keys, so a credential nested inside an object or a list is stored verbatim.
+Measured: `{"secret": ...}` redacts, while `{"config": {"secret": ...}}`,
+`{"items": [{"passphrase": ...}]}` and `{"a": {"b": {"token": ...}}}` are all
+written to the `payload` column unchanged.
+
+Lower severity than F-15 because the realistic path is flat: webhook
+authentication puts its credential at the top level, which is why the top-level
+case was the reachable one. `extra="allow"` does accept arbitrary nesting
+though, so a relay that wraps its payload would defeat the filter entirely.
+**Suggested fix:** Recurse through dicts and lists, applying the same key match
+at every level, with a depth cap so a deliberately deep body cannot be used to
+exhaust the stack. Cover it with a nested case and a list case.
 **Resolution:**

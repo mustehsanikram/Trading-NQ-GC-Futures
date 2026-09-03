@@ -23,6 +23,18 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://tapp:tapp@localhost:
 os.environ.setdefault("TRADINGVIEW_WEBHOOK_SECRET", "test-secret-at-least-16-chars")
 
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    """The limiter is a module-level singleton, so without this every request a
+    test makes counts against every other test's budget. That would surface much
+    later as an unrelated endpoint test failing once the suite grew past the
+    limit, which is the worst kind of flake to diagnose."""
+    from app import ratelimit
+
+    ratelimit._limiter = ratelimit.FixedWindowLimiter()
+    yield
+
+
 @pytest.fixture
 async def db_session():
     """A session bound to a transaction that is always rolled back.
@@ -44,7 +56,18 @@ async def db_session():
         connection = await engine.connect()
     except (OSError, SQLAlchemyError) as exc:
         await engine.dispose()
-        pytest.skip(f"local Postgres not reachable: {type(exc).__name__}: {exc}")
+        # Skipping is opt-in. Silently skipping meant the suite reported success
+        # while every model, persistence and endpoint test had vanished, and exit
+        # code 0 is what a pipeline reads. A database that was supposed to be
+        # there and is not is a failure, not an absence.
+        if os.environ.get("ALLOW_DB_SKIP"):
+            pytest.skip(f"ALLOW_DB_SKIP set, Postgres not reachable: {type(exc).__name__}")
+        pytest.fail(
+            f"local Postgres not reachable: {type(exc).__name__}: {exc}\n"
+            "Start it with `docker compose up -d`, or set ALLOW_DB_SKIP=1 to run "
+            "only the tests that need no database.",
+            pytrace=False,
+        )
 
     transaction = await connection.begin()
     # The endpoint under test calls session.commit(). Without a savepoint that

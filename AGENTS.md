@@ -35,13 +35,17 @@ Tests live in `tests/`, mirroring the source path. `tests/conftest.py` populates
 the environment before `app.config` is imported, because that module reads
 settings at import and exits when a required variable is missing.
 
-Two traps worth knowing:
+Three traps worth knowing:
 
 - A local `.env` file is read by pydantic-settings and will silently satisfy
   config that a test intends to be absent. Pass `_env_file=None` when asserting
   on missing configuration.
 - `app` is imported from the repo root rather than installed, so pytest needs
   `pythonpath = ["."]` (already set in `pyproject.toml`).
+- Database-backed tests fail rather than skip when Postgres is unreachable. Set
+  `ALLOW_DB_SKIP=1` to run only the tests that need no database. CI must leave it
+  unset: skipping silently once meant a green suite that had not run a third of
+  itself.
 
 ## Conventions
 

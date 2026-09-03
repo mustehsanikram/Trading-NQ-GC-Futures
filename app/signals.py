@@ -21,27 +21,48 @@ from app.config import settings
 from app.db import get_session
 from app.gates import evaluate_staleness, signal_age_ms
 from app.models import Signal
+from app.ratelimit import enforce_rate_limit
 from app.schemas import SignalRequest, SignalResponse
-from app.security import verify_webhook_secret
+from app.security import enforce_body_limit, verify_webhook_secret
 
 router = APIRouter()
 
-# The secret travels in the body for senders that cannot set headers, and the
-# body is stored verbatim for forensics. Storing it unfiltered would write the
-# webhook secret into the database in plaintext.
-_NEVER_STORED = frozenset({"secret"})
+# The body is stored verbatim for forensics, and credentials travel in it: the
+# webhook secret for senders that cannot set headers, and a passphrase or token
+# for relays configured that way. Anything stored here persists for as long as
+# the row does, which is longer than a leaked log line.
+#
+# Matched case-insensitively and across spellings, because filtering one exact
+# key left `Secret`, `passphrase` and `apiKey` written out in plaintext.
+_NEVER_STORED = frozenset(
+    {"secret", "passphrase", "password", "token", "api_key", "apikey", "auth", "authorization"}
+)
+_REDACTED = "[redacted]"
 
 
 def _storable(body: Any) -> dict[str, Any]:
     if not isinstance(body, dict):
         return {}
-    return {key: value for key, value in body.items() if key not in _NEVER_STORED}
+    # Redacted rather than dropped, so the record still shows that a credential
+    # field arrived without keeping what it held.
+    return {
+        key: (_REDACTED if key.lower() in _NEVER_STORED else value)
+        for key, value in body.items()
+    }
 
 
 @router.post(
     "/signals",
     status_code=status.HTTP_202_ACCEPTED,
-    dependencies=[Depends(verify_webhook_secret)],
+    # Cheapest check first, and the size guard ahead of authentication: a dict
+    # lookup, then a bounded body read, then the comparison. Authentication has
+    # to read the body, so ordering it earlier would make the unauthenticated
+    # path the expensive one.
+    dependencies=[
+        Depends(enforce_rate_limit),
+        Depends(enforce_body_limit),
+        Depends(verify_webhook_secret),
+    ],
     response_model=SignalResponse,
 )
 async def receive_signal(

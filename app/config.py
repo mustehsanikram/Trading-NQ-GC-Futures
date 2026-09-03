@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     # clock rejects everything if there is skew, so the observed delta is logged
     # on every request and this threshold is meant to be tuned from that data.
     signal_staleness_ms: int = Field(default=2000, ge=0)
+    # The one endpoint exposed to the internet parses its body before any
+    # credential is checked, because the secret can travel in it. A TradingView
+    # alert body is well under 8KB.
+    max_signal_body_bytes: int = Field(default=8192, ge=512)
+    # In-process and per instance. See app/ratelimit.py for what that does and
+    # does not protect against.
+    signal_rate_limit_per_minute: int = Field(default=60, ge=1)
 
     @field_validator("database_url")
     @classmethod

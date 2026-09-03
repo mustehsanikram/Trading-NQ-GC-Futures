@@ -20,6 +20,34 @@ SECRET_HEADER = "x-webhook-secret"
 _BODY_FIELD = "secret"
 
 
+async def enforce_body_limit(request: Request) -> None:
+    """Reject an oversized body before anything parses it.
+
+    Authentication has to read the body, because the secret can travel there, so
+    without this the cheapest request for an attacker to make is the one that has
+    not authenticated yet. Ordering this after the credential check would leave
+    the finding in place.
+
+    Residual: `Content-Length` is absent on chunked requests, so those are only
+    caught after Starlette has buffered them. Every sender this endpoint exists
+    for declares a length.
+    """
+    limit = settings.max_signal_body_bytes
+
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > limit:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"body exceeds {limit} bytes",
+        )
+
+    if len(await request.body()) > limit:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"body exceeds {limit} bytes",
+        )
+
+
 async def _supplied_secret(request: Request) -> str | None:
     header_value = request.headers.get(SECRET_HEADER)
     if header_value is not None:
