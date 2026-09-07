@@ -121,3 +121,54 @@ async def test_liveness_ignores_the_database(monkeypatch) -> None:
 
     assert code == 200
     assert body == {"status": "ok"}
+
+
+class _SpyPoller:
+    """Stands in for run_poller so the lifespan can be exercised without any
+    network call to Tradovate."""
+
+    def __init__(self) -> None:
+        self.started = False
+
+    async def __call__(self, client, session_factory, account_id, interval, stop) -> None:
+        self.started = True
+        await stop.wait()
+
+
+async def test_the_poller_does_not_run_unless_it_is_switched_on(monkeypatch) -> None:
+    """Repairs F-18, and the default matters as much as the wiring.
+
+    The loop is per process, so a service that scales would otherwise have every
+    instance polling and writing duplicate snapshots.
+    """
+    spy = _SpyPoller()
+    monkeypatch.setattr(main, "run_poller", spy)
+    monkeypatch.setattr(main.settings, "broker_poller_enabled", False)
+
+    async with app.router.lifespan_context(app):
+        pass
+
+    assert spy.started is False
+
+
+async def test_the_poller_starts_and_stops_with_the_app(monkeypatch) -> None:
+    closed: list[bool] = []
+
+    class _Client:
+        async def aclose(self) -> None:
+            closed.append(True)
+
+    spy = _SpyPoller()
+    monkeypatch.setattr(main, "run_poller", spy)
+    monkeypatch.setattr(main, "httpx", type("m", (), {"AsyncClient": lambda **_: _Client()}))
+    monkeypatch.setattr(main.settings, "broker_poller_enabled", True)
+
+    async with app.router.lifespan_context(app):
+        # create_task only schedules; the coroutine body does not run until the
+        # loop yields, so asserting immediately would test nothing.
+        await asyncio.sleep(0)
+        assert spy.started is True
+
+    # Shutdown must both stop the loop and close the client the lifespan opened,
+    # or a redeploy leaks a connection pool per restart.
+    assert closed == [True]

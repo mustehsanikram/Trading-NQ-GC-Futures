@@ -44,7 +44,15 @@ class FailureReason(enum.StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ObservedPosition:
-    symbol: str
+    """Whichever identifier the broker sent, stored as what it is.
+
+    Both are optional and at least one is required. Collapsing them put a
+    contract id in a field named `symbol`, and reconciliation compares on
+    symbol, so every position would have read as a mismatch.
+    """
+
+    symbol: str | None
+    contract_id: str | None
     # Signed: negative is short.
     net_quantity: int
     avg_price: Decimal | None
@@ -81,9 +89,16 @@ def _parse_positions(body: Any) -> tuple[ObservedPosition, ...] | None:
     for item in body:
         if not isinstance(item, dict):
             return None
-        symbol = item.get("symbol") or item.get("contractId")
+        raw_symbol = item.get("symbol")
+        raw_contract = item.get("contractId")
+        symbol = str(raw_symbol) if raw_symbol is not None else None
+        contract_id = str(raw_contract) if raw_contract is not None else None
+
         quantity = item.get("netPos")
-        if symbol is None or not isinstance(quantity, int):
+        # No fallback between the two. A position nothing can identify is not a
+        # record of anything, and guessing which field is which is how a
+        # contract id ends up compared against a symbol.
+        if (symbol is None and contract_id is None) or not isinstance(quantity, int):
             return None
 
         raw_price = item.get("netPrice")
@@ -93,7 +108,12 @@ def _parse_positions(body: Any) -> tuple[ObservedPosition, ...] | None:
             return None
 
         parsed.append(
-            ObservedPosition(symbol=str(symbol), net_quantity=quantity, avg_price=price)
+            ObservedPosition(
+                symbol=symbol,
+                contract_id=contract_id,
+                net_quantity=quantity,
+                avg_price=price,
+            )
         )
 
     return tuple(parsed)

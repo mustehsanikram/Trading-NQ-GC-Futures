@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     tradovate_secret: SecretStr
     tradovate_account_id: str
     broker_poll_interval_seconds: int = Field(default=60, ge=5)
+    # Off by default. The loop is per process, so enabling it on a service that
+    # scales to more than one instance means every instance polls and writes
+    # duplicate snapshots. Switching it on should be a deliberate act on one
+    # process, not a side effect of scaling the web service.
+    broker_poller_enabled: bool = False
 
     @property
     def tradovate_base_url(self) -> str:

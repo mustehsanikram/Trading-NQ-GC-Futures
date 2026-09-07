@@ -47,6 +47,7 @@ def build_snapshot(
         snapshot.positions = [
             BrokerPosition(
                 symbol=position.symbol,
+                contract_id=position.contract_id,
                 net_quantity=position.net_quantity,
                 avg_price=position.avg_price,
             )

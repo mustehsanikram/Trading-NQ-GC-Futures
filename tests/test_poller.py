@@ -18,7 +18,7 @@ from app.poller import build_snapshot, poll_once, run_poller
 
 ACCOUNT = "TEST000000"
 NOW = datetime(2026, 9, 3, 12, 0, 0, tzinfo=UTC)
-POSITIONS = (ObservedPosition("NQZ5", 2, Decimal("24318.25")),)
+POSITIONS = (ObservedPosition("NQZ5", None, 2, Decimal("24318.25")),)
 
 
 class _FakeClient:
@@ -233,3 +233,21 @@ async def test_a_failed_snapshot_does_not_read_as_a_flat_account(db_session) -> 
     assert flat.snapshot_id in usable
     assert failed.snapshot_id not in usable, "a failed poll must not be readable as flat"
     assert failed.failure_reason and "auth" in failed.failure_reason
+
+
+async def test_a_contract_id_reaches_the_column(db_session) -> None:
+    """Repairs F-19.
+
+    Every other persistence fixture carries `contract_id=None`, so dropping it
+    from `build_snapshot` would leave the suite green while the column stayed
+    null for exactly the broker shape it was added for.
+    """
+    client = _FakeClient(FetchOk((ObservedPosition(None, "2287764", 2, None),)))
+
+    await poll_once(client, db_session, ACCOUNT)
+
+    stored = (
+        await db_session.execute(select(BrokerPosition))
+    ).scalar_one()
+    assert stored.contract_id == "2287764"
+    assert stored.symbol is None

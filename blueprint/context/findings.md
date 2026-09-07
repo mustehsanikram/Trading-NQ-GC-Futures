@@ -104,3 +104,57 @@ though, so a relay that wraps its payload would defeat the filter entirely.
 at every level, with a depth cap so a deliberately deep body cannot be used to
 exhaust the stack. Cover it with a nested case and a list case.
 **Resolution:**
+
+### F-18 [P2] fixed - Nothing in production runs the poller or constructs the client
+
+**File:** app/poller.py:88
+**Found:** 2026-09-03 by /audit (scope: full; lens: quality)
+**Why it matters:** `run_poller` and `TradovateClient` have no caller outside
+their own modules and their tests, and nothing anywhere constructs an
+`httpx.AsyncClient` for the adapter to use. Item 4a is merged and its code is
+unreachable in a running service: the observer observes nothing.
+
+This is known and was deliberate, because where the loop runs is a decision with
+a price: in the web process every Render instance polls and writes duplicate
+snapshots, while a separate worker costs another service. Recorded here so the
+decision survives in the ledger rather than only in a conversation, and so the
+gap is visible to anyone reading the code and reasonably assuming a merged
+feature does something.
+**Suggested fix:** Pick where it runs, then wire it. Whichever is chosen, the
+`httpx.AsyncClient` needs an owner with a lifecycle: nothing currently closes
+one, and the app's lifespan handler is the natural place, alongside the engine
+disposal already there.
+**Resolution:** Repaired. `broker_poller_enabled` added, default false, and the lifespan now starts the loop, owns the `httpx.AsyncClient`, and on shutdown stops the loop, awaits the task and closes the client. Defaulting to off keeps the per-process duplicate-snapshot problem from arriving as a side effect of scaling the web service: switching it on is a deliberate act on one process, and where that process lives stays a deployment choice rather than something baked into the code. Verified by removing the `aclose` call and confirming a test fails. Suite: 116 passed.
+### F-19 [P3] fixed - Nothing asserts contract_id reaches the column
+
+**File:** tests/test_poller.py:21
+**Found:** 2026-09-03 by /audit (scope: current; lens: tests)
+**Why it matters:** The F-17 repair added `broker_positions.contract_id` and
+wired it through `build_snapshot`, but every persistence test uses a fixture
+whose `contract_id` is `None`, so the write path for the new column is never
+exercised. Confirmed by search: outside `tests/test_broker.py`, which covers
+parsing only, nothing references it.
+
+Dropping `contract_id=position.contract_id` from `build_snapshot` would leave the
+whole suite green, and the column would silently stay null for exactly the
+broker shape it was added for.
+**Suggested fix:** Give one poller persistence test a position carrying a
+contract id and assert it reads back from the column.
+**Resolution:** Repaired in `tests/test_poller.py`: a persistence test now uses a position with `contract_id` set and `symbol` None, and asserts both read back. Proven meaningful by dropping `contract_id=position.contract_id` from `build_snapshot` and confirming it fails.
+
+### F-20 [P3] open - An empty string counts as an identifier
+
+**File:** app/broker.py:86
+**Found:** 2026-09-03 by /audit (scope: current; lens: quality)
+**Why it matters:** The check is `is not None`, so a response carrying
+`"symbol": ""` parses to `ObservedPosition(symbol='', contract_id=None)` and
+satisfies the database constraint too, since `'' IS NOT NULL`. A position
+identified by an empty string is not identified, and it would reconcile against
+nothing while looking present.
+
+Marginal: it needs the broker to send an empty string rather than omitting the
+field. Recorded because the whole point of F-17 was refusing to name a position
+by the wrong value, and an empty name is a variant of the same thing.
+**Suggested fix:** Treat blank as absent when parsing, and tighten the constraint
+to compare against `''` as well as NULL.
+**Resolution:**

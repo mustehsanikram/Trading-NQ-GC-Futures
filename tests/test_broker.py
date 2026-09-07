@@ -143,3 +143,32 @@ async def test_flat_and_broken_are_structurally_different() -> None:
     assert type(flat) is not type(broken)
     # And a failure always says why, so the snapshot row can record a reason.
     assert broken.detail
+
+
+@pytest.mark.parametrize(
+    ("label", "item", "expected_symbol", "expected_contract"),
+    [
+        # The shape Tradovate is documented to return. Before this fix the id was
+        # stringified into the symbol field, and reconciliation compares symbols.
+        ("contract id only", {"contractId": 2287764, "netPos": 2}, None, "2287764"),
+        ("symbol only", {"symbol": "NQZ5", "netPos": 2}, "NQZ5", None),
+        ("both", {"symbol": "NQZ5", "contractId": 2287764, "netPos": 2}, "NQZ5", "2287764"),
+    ],
+)
+async def test_each_identifier_is_stored_as_what_it_is(
+    label: str, item: dict, expected_symbol: str | None, expected_contract: str | None
+) -> None:
+    result = await _client(_responder(positions=[item])).fetch_positions()
+
+    assert isinstance(result, FetchOk), label
+    position = result.positions[0]
+    assert position.symbol == expected_symbol, label
+    assert position.contract_id == expected_contract, label
+
+
+async def test_a_position_with_no_identifier_is_malformed() -> None:
+    """Nothing can be reconciled against a position that cannot be named."""
+    result = await _client(_responder(positions=[{"netPos": 2}])).fetch_positions()
+
+    assert isinstance(result, FetchFailed)
+    assert result.reason is FailureReason.MALFORMED

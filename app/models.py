@@ -199,7 +199,13 @@ class BrokerPosition(Base):
         ForeignKey("broker_position_snapshots.snapshot_id", ondelete="CASCADE"),
         nullable=False,
     )
-    symbol: Mapped[str] = mapped_column(String(32), nullable=False)
+    # Both identifiers, kept separate rather than collapsed. Tradovate's position
+    # list is documented as returning a contract id and not a symbol, so folding
+    # one into the other would put "2287764" in a column named symbol, and
+    # reconciliation compares on symbol. Whichever the broker sends is stored as
+    # what it is.
+    symbol: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    contract_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Signed: negative is short. A separate side column would allow a quantity
     # and a side that disagree.
     net_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -208,6 +214,12 @@ class BrokerPosition(Base):
     snapshot: Mapped[BrokerPositionSnapshot] = relationship(back_populates="positions")
 
     __table_args__ = (
+        # Both nullable, but not both absent: a position nothing can identify is
+        # not a record of anything.
+        CheckConstraint(
+            "symbol IS NOT NULL OR contract_id IS NOT NULL",
+            name="ck_position_has_an_identifier",
+        ),
         # Postgres does not index a foreign key column automatically, and every
         # read of this table goes through its snapshot.
         Index("ix_broker_positions_snapshot_id", "snapshot_id"),

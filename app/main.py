@@ -6,13 +6,16 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 import structlog
 from fastapi import FastAPI, Response
 from sqlalchemy import text
 
+from app.broker import TradovateClient
 from app.config import settings
-from app.db import engine
+from app.db import SessionFactory, engine
 from app.logging import configure_logging, log_requests
+from app.poller import run_poller
 from app.signals import router as signals_router
 
 # An unreachable host hangs rather than refusing, so the check needs its own
@@ -40,13 +43,43 @@ async def _database_reachable() -> bool:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    log = structlog.get_logger("app")
+    stop = asyncio.Event()
+    task: asyncio.Task[None] | None = None
+    http: httpx.AsyncClient | None = None
+
+    if settings.broker_poller_enabled:
+        # The lifespan owns the client because something has to: the adapter is
+        # handed one and never closes it.
+        http = httpx.AsyncClient(base_url=settings.tradovate_base_url)
+        task = asyncio.create_task(
+            run_poller(
+                TradovateClient(http),
+                SessionFactory,
+                settings.tradovate_account_id,
+                settings.broker_poll_interval_seconds,
+                stop,
+            )
+        )
+        log.info("broker_poller_started", interval=settings.broker_poll_interval_seconds)
+    else:
+        log.info("broker_poller_disabled")
+
     yield
+
+    if task is not None:
+        stop.set()
+        await task
+        log.info("broker_poller_stopped")
+    if http is not None:
+        await http.aclose()
+
     # Without this the pool's connections are only released when the process
     # dies. During a rolling deploy the old and new instances overlap, and a
     # small managed Postgres runs out of connection slots before the old one
     # exits.
     await engine.dispose()
-    structlog.get_logger("app").info("engine_disposed")
+    log.info("engine_disposed")
 
 
 def create_app() -> FastAPI:
