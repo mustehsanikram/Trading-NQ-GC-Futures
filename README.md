@@ -26,6 +26,14 @@ gates, each of which can only reject, and the resting state is no trade:
 Every signal is recorded, including rejected ones, with the gate that stopped it.
 That is what makes "why did it not trade today" answerable.
 
+## Proposed Target Architecture
+
+![Proposed Target Architecture](docs/architecture/diagrams/proposed-target-architecture.png)
+
+This diagram is a proposal, not the documented design. It differs from the
+gated decision service described above (see
+[docs/architecture/README.md](docs/architecture/README.md) for the differences).
+
 ## Status
 
 Foundation complete. See [blueprint/build-plan.md](blueprint/build-plan.md) for
