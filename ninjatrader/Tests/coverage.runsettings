@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat code coverage">
+        <Configuration>
+          <!-- Core/*.cs is linked into the test assembly, so it must be included. -->
+          <IncludeTestAssembly>true</IncludeTestAssembly>
+          <Include>[UnitTests]NinjaTrader.NinjaScript.NQSuite.*</Include>
+          <Format>cobertura</Format>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>
