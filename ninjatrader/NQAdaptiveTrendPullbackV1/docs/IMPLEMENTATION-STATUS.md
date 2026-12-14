@@ -1,6 +1,6 @@
 # Implementation Status - NQAdaptiveTrendPullbackV1
 
-**Release class: `IMPLEMENTED_NOT_COMPILED`** (P4 of 6 complete, pending approval gate).
+**Release class: `IMPLEMENTED_NOT_COMPILED`** (P5 of 6 complete, pending approval gate).
 No NinjaTrader 8 installation was available, so nothing here has been compiled by NinjaTrader. No backtest has been run; no performance claims are made. **Simulation account only.** The cutoff, force-flat and safeguards exist now (P3) but have never run in NinjaTrader; see `SESSION-AND-SAFETY.md` for the unverified assumptions and the checklist.
 
 ## Phase status
@@ -10,8 +10,8 @@ No NinjaTrader 8 installation was available, so nothing here has been compiled b
 | P1 Configuration and signal engine | Merged (PR #4) |
 | P2 Execution and risk management | Merged (PR #5) |
 | P3 Session and safety controls | Merged (PR #6) |
-| P4 Testing and review | Done except the NinjaTrader compile, which is BLOCKED (NinjaTrader 8 not installed); awaiting approval gate |
-| P5 Client delivery (single-file bundle, TXT, remaining docs) | Not started |
+| P4 Testing and review | Merged (PR #7); the NinjaTrader compile is BLOCKED (NinjaTrader 8 not installed) |
+| P5 Client delivery (single-file bundle, TXT, remaining docs) | Implemented, awaiting approval gate |
 | P6 Backtest evaluation | Blocked: needs the client's Strategy Analyzer report |
 
 ## What P2 adds
@@ -23,7 +23,15 @@ Pure logic (`Core/`, unit-tested):
 
 NinjaScript adapter (`Adapter/`): submits `Long_T1/Long_T2/Short_T1/Short_T2` entries with per-leg stop and target set in ticks from the fill, expires working entries after `EntryOrderValidBars`, applies breakeven (after T1 or after the trigger distance) and trailing, enforces daily limits, flattens on daily loss and on lifecycle errors.
 
-## What P4 adds
+## What P5 adds
+- `src/NQAdaptiveTrendPullbackV1.cs`: the single self-contained file (all Core and Adapter sources, merged usings, ASCII, CRLF).
+- `delivery/NQAdaptiveTrendPullbackV1.txt`: byte-identical copy; `delivery/SHA256SUMS.txt`: checksums of both.
+- `tools/Build-Delivery.ps1` (`-Check` fails when the files are stale); `.gitattributes` keeps the delivery bytes unchanged by Git.
+- `tests/P5Tests.cs` (`DeliveryBundleTests`): the bundle contains every source as tested, the `.txt` equals the `.cs`, checksums match.
+- New documents: `STRATEGY-RULES.md`, `ARCHITECTURE.md`, `INSTALLATION-GUIDE.md`, `BACKTEST-GUIDE.md`, `OPTIMIZATION-GUIDE.md`, `BACKTEST-REPORT-TEMPLATE.md`. Together with this file, `STRATEGY-PROPERTIES.md` and `TEST-PLAN.md` they make the nine required documents; `SESSION-AND-SAFETY.md` and `REVIEW-P4.md` are extra.
+- The bundle compiles standalone against my NinjaTrader stub classes at the default C# language version and at C# 5 and 6 (0 errors, 0 warnings). That proves self-containment and no use of newer language features. It does not prove the real NinjaTrader compile.
+
+## What P4 added
 - Static review: `REVIEW-P4.md` (14 findings, 4 fixed, the rest open and documented) and `TEST-PLAN.md` (automated tests mapped to the brief, plus manual tests M1 to M13 that need NinjaTrader).
 - Fixes: unattributable exit fills now lock and flatten instead of being ignored; tick size read from the documented `MasterInstrument.TickSize`; strategy position versus bookkeeping checked every primary bar (`Reconciler`, two consecutive mismatches); human-attention conditions logged at `LogLevel.Alert`.
 - Tests: `ReconcilerTests` and `EndToEndTests` (signal, stop, risk gate, lifecycle, breakeven and accounting chained as the adapter chains them).
@@ -39,7 +47,7 @@ NinjaScript adapter (`Adapter/`): submits `Long_T1/Long_T2/Short_T1/Short_T2` en
 ## Verification evidence (what was actually run)
 | Check | Result |
 |---|---|
-| `dotnet test` of `tests/UnitTests.csproj` with `-warnaserror` | 142 passed, 0 failed (P3 added window, cutoff and flatten boundaries, early close, DST weeks, another source zone, clock plausibility) |
+| `dotnet test` of `tests/UnitTests.csproj` with `-warnaserror` | 147 passed, 0 failed (P5 added the delivery bundle checks; P3 added window, cutoff and flatten boundaries, early close, DST weeks, another source zone, clock plausibility) |
 | Coverage of Core classes | `StopCalculator`, `PositionManager`, `SignalEngine`, `MarketRegimeDetector` 100% line and branch; `TradeLifecycle` 100% line / 97% branch; `RiskManager` 100% / 89%; `StrategyConfiguration` 100% / 80% |
 | Order-management scenarios (both targets, both stops, T1 then BE stop, T1 then original stop, T2 before T1, partial entry and target fills, entry expiry, duplicate orders and executions, cancel/fill race, late fill after flatten, protective rejection) | Run against **scripted events through my own state machine**. They validate my bookkeeping, not NinjaTrader's order behavior. |
 | Adapter syntax/type check | Compiled against **throwaway stub classes written by me** (not NinjaTrader's assemblies). Catches typos and Core integration errors only. |
@@ -79,7 +87,7 @@ Source: official help guide pages on `static.ninjatrader.com/support/helpGuides/
 - Open P0 items kept as the brief states them: ATR cap reachability, `UseATRStop=false` meaning an 80-tick stop, inert `BreakEvenTriggerTicks` by default.
 
 ## Release blockers
-1. P5 not implemented; the NinjaTrader compile (P4) is blocked.
+1. P6 (result analysis) needs the client's real Strategy Analyzer report; none exists.
 2. No NinjaTrader compilation.
 3. No simulation-account run to confirm order behavior or the unverified session assumptions.
 4. No real-data backtest, and none will be fabricated.
