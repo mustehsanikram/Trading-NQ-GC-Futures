@@ -31,6 +31,7 @@ namespace NinjaTrader.NinjaScript.Strategies
         private DateTime clockDay = DateTime.MinValue;
         private bool zoneChecked, zoneBlocked;
         private bool reconcileNeeded, feedLost;
+        private int driftBars;
         private DateTime flattenSince = DateTime.MinValue;
         private DateTime lastFlattenWarning = DateTime.MinValue;
         private double lastPrimaryClose;
@@ -45,7 +46,7 @@ namespace NinjaTrader.NinjaScript.Strategies
 
         private TradeLifecycle lifecycle;
         private RiskManager risk;
-        private double tickValue;
+        private double tick, tickValue;
 
         private readonly Order[] entryOrders = new Order[2];
         private int entryBar;
@@ -94,8 +95,9 @@ namespace NinjaTrader.NinjaScript.Strategies
                     Open = new double[n], High = new double[n], Low = new double[n],
                     Close = new double[n], FastEma = new double[n], SlowEma = new double[n]
                 };
-                tickValue = TickSize * Instrument.MasterInstrument.PointValue;
-                lifecycle = new TradeLifecycle(TickSize, tickValue, cfg.EnableBreakEven && cfg.BreakEvenAfterTarget1);
+                tick = Instrument.MasterInstrument.TickSize;   // documented; readable once State.DataLoaded is reached
+                tickValue = tick * Instrument.MasterInstrument.PointValue;
+                lifecycle = new TradeLifecycle(tick, tickValue, cfg.EnableBreakEven && cfg.BreakEvenAfterTarget1);
                 risk = new RiskManager(cfg, tickValue);
                 clock = new SessionClock(cfg);
                 sessionIterator = new SessionIterator(BarsArray[1]);
@@ -142,6 +144,7 @@ namespace NinjaTrader.NinjaScript.Strategies
 
             if (risk.RollDate(local.Date, lifecycle.HasExposure)) lifecycle.UnlockDay();
             ReconcileIfNeeded();
+            CheckDrift();
 
             if (lifecycle.OpenQuantity > 0)
             {
@@ -167,8 +170,6 @@ namespace NinjaTrader.NinjaScript.Strategies
             TimeSpan tod = local.TimeOfDay;
             CheckZoneOnce(Time[0]);
             StartOfDayHousekeeping(local);
-            ReconcileIfNeeded();
-
             if (clock.IsEntryCutoff(tod) && lifecycle.HasWorkingEntry) CancelWorkingEntries();
 
             if (clock.IsFlattenDue(tod) && (lifecycle.OpenQuantity > 0 || lifecycle.HasWorkingEntry))
@@ -184,7 +185,7 @@ namespace NinjaTrader.NinjaScript.Strategies
                     // No retry: re-sending exits could duplicate them. Say so loudly instead.
                     lastFlattenWarning = Time[0];
                     Log("NQAdaptiveTrendPullbackV1 NOT FLAT " + (Time[0] - flattenSince).TotalMinutes.ToString("0")
-                        + " min after the flatten request. Check the platform and close the position manually.", LogLevel.Error);
+                        + " min after the flatten request. Check the platform and close the position manually.", LogLevel.Alert);
                 }
             }
         }
@@ -217,33 +218,53 @@ namespace NinjaTrader.NinjaScript.Strategies
             if (TimeZones.IsPlausibleNow(barTime, dataZone, DateTime.UtcNow, TimeSpan.FromMinutes(5))) return;
             zoneBlocked = true;
             Log("NQAdaptiveTrendPullbackV1 STOPPED: bar time " + barTime + " does not match the clock for DataTimeZoneId '"
-                + cfg.DataTimeZoneId + "'. Set it to the time zone shown in NinjaTrader Options - General.", LogLevel.Error);
+                + cfg.DataTimeZoneId + "'. Set it to the time zone shown in NinjaTrader Options - General.", LogLevel.Alert);
             Apply(lifecycle.LockError(), lastPrimaryClose);
         }
 
-        // After the switch to realtime or a reconnect: the strategy position must match our bookkeeping.
+        // After the switch to realtime or a reconnect the strategy position must match our bookkeeping.
         // Only this strategy's own position (Position) is ever touched, never the account or other strategies.
         private void ReconcileIfNeeded()
         {
             if (!reconcileNeeded) return;
             reconcileNeeded = false;
-            bool strategyFlat = Position.MarketPosition == MarketPosition.Flat;
-            if (strategyFlat && lifecycle.OpenQuantity == 0) return;
-            if (!strategyFlat && lifecycle.OpenQuantity == 0 && !lifecycle.HasWorkingEntry)
+            driftBars = 0;
+            ResolveDrift(CurrentDrift());
+        }
+
+        // Every primary bar: a mismatch must persist for two consecutive bars before acting, because execution
+        // callbacks and bar events can interleave and a single bar may see a half-updated picture.
+        private void CheckDrift()
+        {
+            DriftKind d = CurrentDrift();
+            if (d == DriftKind.None) { driftBars = 0; return; }
+            driftBars++;
+            if (driftBars < 2) return;
+            driftBars = 0;
+            ResolveDrift(d);
+        }
+
+        private DriftKind CurrentDrift()
+        {
+            return Reconciler.Classify(Position.MarketPosition == MarketPosition.Flat, lifecycle.OpenQuantity, lifecycle.HasWorkingEntry);
+        }
+
+        private void ResolveDrift(DriftKind d)
+        {
+            if (d == DriftKind.UntrackedPosition)
             {
-                Log("NQAdaptiveTrendPullbackV1 untracked strategy position found; closing it and locking.", LogLevel.Error);
+                Log("NQAdaptiveTrendPullbackV1 untracked strategy position found; closing it and locking.", LogLevel.Alert);
                 lifecycle.LockError();
+                // Empty fromEntrySignal exits this strategy's whole position, whatever entries created it.
                 if (Position.MarketPosition == MarketPosition.Long) ExitLong(FlattenName, "");
                 else ExitShort(FlattenName, "");
-                return;
             }
-            if (strategyFlat && lifecycle.OpenQuantity > 0)
+            else if (d == DriftKind.PhantomPosition)
             {
-                Log("NQAdaptiveTrendPullbackV1 bookkeeping shows a position but the strategy is flat; locking.", LogLevel.Error);
+                Log("NQAdaptiveTrendPullbackV1 bookkeeping shows a position but the strategy is flat; locking.", LogLevel.Alert);
                 lifecycle.LockError();
             }
         }
-
         protected override void OnConnectionStatusUpdate(ConnectionStatusEventArgs connectionStatusUpdate)
         {
             if (!configValid || connectionStatusUpdate == null) return;
@@ -254,7 +275,7 @@ namespace NinjaTrader.NinjaScript.Strategies
             if (lost && !feedLost)
             {
                 feedLost = true;
-                Log("NQAdaptiveTrendPullbackV1 connection lost: no bars means no cutoff or force-flat until data returns.", LogLevel.Error);
+                Log("NQAdaptiveTrendPullbackV1 connection lost: no bars means no cutoff or force-flat until data returns.", LogLevel.Alert);
             }
             else if (ok && feedLost)
             {
@@ -278,7 +299,7 @@ namespace NinjaTrader.NinjaScript.Strategies
             ri.Adx = adx[0];
             ri.Vwap = vwap.IsValid ? vwap.Value : double.NaN;
             ri.Atr = atr[0];
-            ri.TickSize = TickSize;
+            ri.TickSize = tick;
 
             RegimeResult regime = MarketRegimeDetector.Classify(cfg, ri);
             if (regime.Regime == Regime.NoTrade)
@@ -293,16 +314,16 @@ namespace NinjaTrader.NinjaScript.Strategies
                 window.FastEma[i] = fastEma[i]; window.SlowEma[i] = slowEma[i];
             }
             double rsiValue = cfg.EnableRSIFilter ? rsi[0] : double.NaN;
-            SignalResult s = SignalEngine.Evaluate(cfg, regime.Regime, window, atr[0], rsiValue, TickSize);
+            SignalResult s = SignalEngine.Evaluate(cfg, regime.Regime, window, atr[0], rsiValue, tick);
             if (!s.IsValid)
             {
                 Diag(Time[0] + " " + regime.Regime + " no signal: " + s.Reason);
                 return;
             }
 
-            EntryPlan plan = StopCalculator.PlanEntry(cfg, s, TickSize);
+            EntryPlan plan = StopCalculator.PlanEntry(cfg, s, tick);
             plan.Price = KeepOnTheRightSideOfTheMarket(plan);
-            StopPlan stop = StopCalculator.Compute(cfg, s.IsLong, plan.Price, s.StructuralStopPrice, s.Atr, TickSize);
+            StopPlan stop = StopCalculator.Compute(cfg, s.IsLong, plan.Price, s.StructuralStopPrice, s.Atr, tick);
             if (!stop.Accepted)
             {
                 Diag(Time[0] + " signal rejected by stop rules: " + stop.Reason);
@@ -327,13 +348,13 @@ namespace NinjaTrader.NinjaScript.Strategies
             double last = Close[0];
             if (p.Type == EntryOrderType.StopMarket)
             {
-                if (p.IsLong && p.Price <= last) return PriceMath.RoundToTick(last + TickSize, TickSize);
-                if (!p.IsLong && p.Price >= last) return PriceMath.RoundToTick(last - TickSize, TickSize);
+                if (p.IsLong && p.Price <= last) return PriceMath.RoundToTick(last + tick, tick);
+                if (!p.IsLong && p.Price >= last) return PriceMath.RoundToTick(last - tick, tick);
             }
             else
             {
-                if (p.IsLong && p.Price >= last) return PriceMath.RoundToTick(last - TickSize, TickSize);
-                if (!p.IsLong && p.Price <= last) return PriceMath.RoundToTick(last + TickSize, TickSize);
+                if (p.IsLong && p.Price >= last) return PriceMath.RoundToTick(last - tick, tick);
+                if (!p.IsLong && p.Price <= last) return PriceMath.RoundToTick(last + tick, tick);
             }
             return p.Price;
         }
@@ -462,7 +483,18 @@ namespace NinjaTrader.NinjaScript.Strategies
                 OnEntryExecution(executionId, leg, isLong, quantity, price);
                 return;
             }
-            if (!TryParseEntrySignal(o.FromEntrySignal, out leg, out isLong)) return;
+            if (!TryParseEntrySignal(o.FromEntrySignal, out leg, out isLong))
+            {
+                // The guide does not say what FromEntrySignal holds for Set-generated stops and targets. If it does not
+                // identify the leg, fail safe: stop trading and close what is left rather than guess.
+                if (o.Name == StopLossName || o.Name == ProfitTargetName || o.Name == FlattenName)
+                {
+                    Log("NQAdaptiveTrendPullbackV1 cannot attribute exit order '" + o.Name + "' (FromEntrySignal='" + o.FromEntrySignal
+                        + "'); locking and flattening.", LogLevel.Alert);
+                    Apply(lifecycle.LockError(), price);
+                }
+                return;
+            }
 
             ExitKind kind = o.Name == ProfitTargetName ? ExitKind.Target
                           : o.Name == StopLossName ? ExitKind.Stop : ExitKind.Flatten;
@@ -481,7 +513,7 @@ namespace NinjaTrader.NinjaScript.Strategies
                 fillBar = CurrentBars[0];
                 bestPrice = price;
             }
-            currentStop[(int)leg] = PriceMath.StopPrice(lifecycle.AverageEntry(leg), isLong, activeStopTicks, TickSize);
+            currentStop[(int)leg] = PriceMath.StopPrice(lifecycle.AverageEntry(leg), isLong, activeStopTicks, tick);
             Apply(r, price);
         }
 
@@ -510,7 +542,7 @@ namespace NinjaTrader.NinjaScript.Strategies
 
         private void ProtectiveRejected(string reason)
         {
-            Log("NQAdaptiveTrendPullbackV1 PROTECTIVE ORDER PROBLEM: " + reason, LogLevel.Error);
+            Log("NQAdaptiveTrendPullbackV1 PROTECTIVE ORDER PROBLEM: " + reason, LogLevel.Alert);
             LifecycleResult r = lifecycle.OnProtectiveRejected();
             Apply(r, lastPrimaryClose);
         }
@@ -535,20 +567,20 @@ namespace NinjaTrader.NinjaScript.Strategies
 
                 if (cfg.EnableBreakEven)
                 {
-                    double favorable = (isLong ? bestPrice - avg : avg - bestPrice) / TickSize;
+                    double favorable = (isLong ? bestPrice - avg : avg - bestPrice) / tick;
                     bool triggered = breakEvenPending || (!cfg.BreakEvenAfterTarget1 && favorable + 1e-9 >= cfg.BreakEvenTriggerTicks);
                     if (triggered)
                     {
-                        StopAmendment a = PositionManager.EvaluateBreakEven(isLong, avg, currentStop[i], lastPrice, cfg.BreakEvenOffsetTicks, TickSize);
+                        StopAmendment a = PositionManager.EvaluateBreakEven(isLong, avg, currentStop[i], lastPrice, cfg.BreakEvenOffsetTicks, tick);
                         if (a.Amend) AmendStop(isLong, leg, a.Price);
-                        double be = PriceMath.BreakEvenPrice(avg, isLong, cfg.BreakEvenOffsetTicks, TickSize);
+                        double be = PriceMath.BreakEvenPrice(avg, isLong, cfg.BreakEvenOffsetTicks, tick);
                         if (!PriceMath.IsStopTighter(be, currentStop[i], isLong)) allAtBreakEven = false;
                     }
                 }
                 if (cfg.EnableTrailingStop)
                 {
                     StopAmendment t = PositionManager.EvaluateTrailing(isLong, avg, bestPrice, currentStop[i], lastPrice,
-                        cfg.TrailingActivationTicks, cfg.TrailingStopTicks, cfg.TrailingStepTicks, TickSize);
+                        cfg.TrailingActivationTicks, cfg.TrailingStopTicks, cfg.TrailingStepTicks, tick);
                     if (t.Amend) AmendStop(isLong, leg, t.Price);
                 }
             }
