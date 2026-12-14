@@ -112,6 +112,7 @@ Optimize = suggested for Strategy Analyzer per the approved optimization plan. A
 | `LastEntryTime` | Last Entry Time (HHMMSS) | 121500 | 0 to 121500 | N | Entries are blocked from this time on; working entries are cancelled. Not later than 12:15:00. |
 | `ForceFlatTime` | Force Close Time (HHMMSS) | 130000 | 0 to 130000 | N | Strategy position is closed at this time. Not later than 13:00:00. |
 | `TradingTimeZoneId` | Trading Time Zone | Eastern Standard Time | - | N | Windows time zone id used for all session times; daylight saving is handled automatically. |
+| `DataTimeZoneId` | Data Time Zone | Local | - | N | Time zone in which NinjaTrader stamps bar times: Local (PC time zone) or a Windows time zone id. Must match NinjaTrader Options - General - Time zone. A realtime check blocks trading if it is wrong. |
 
 ## 12. Day Filters - Long
 

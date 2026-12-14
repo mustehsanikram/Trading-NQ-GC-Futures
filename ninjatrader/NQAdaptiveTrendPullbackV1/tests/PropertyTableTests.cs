@@ -44,7 +44,7 @@ namespace NQAdaptiveTrendPullbackV1.Tests
                 Assert.True(text == lit, name + ": generated '" + lit + "' but core default is '" + text + "'");
                 checkedCount++;
             }
-            Assert.Equal(65, checkedCount);
+            Assert.Equal(66, checkedCount);
         }
 
         [Fact]

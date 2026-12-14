@@ -92,6 +92,8 @@ namespace NinjaTrader.NinjaScript.NQSuite
         public int LastEntryTime = 121500;
         public int ForceFlatTime = 130000;
         public string TradingTimeZoneId = "Eastern Standard Time";
+        /// <summary>Zone NinjaTrader stamps bar times in: "Local" or a Windows time zone id.</summary>
+        public string DataTimeZoneId = "Local";
 
         // 12/13. Day filters, index 0 = Monday ... 4 = Friday
         public bool[] BuyDays = new bool[] { true, true, true, true, true };
@@ -204,6 +206,7 @@ namespace NinjaTrader.NinjaScript.NQSuite
             if (LastEntryTime > HardLastEntryTime) e.Add("LastEntryTime must be <= " + HardLastEntryTime + ".");
             if (ForceFlatTime > HardForceFlatTime) e.Add("ForceFlatTime must be <= " + HardForceFlatTime + ".");
             if (string.IsNullOrWhiteSpace(TradingTimeZoneId)) e.Add("TradingTimeZoneId must not be empty.");
+            if (string.IsNullOrWhiteSpace(DataTimeZoneId)) e.Add("DataTimeZoneId must not be empty.");
         }
 
         private static bool AnyDay(bool[] days)
