@@ -46,7 +46,7 @@
 ## Manual (NOT RUN, need NinjaTrader 8)
 | ID | Test | Expected outcome |
 |---|---|---|
-| M1 | Import the strategy file and compile | No errors. Fix any NinjaTrader API name that differs (see `IMPLEMENTATION-STATUS.md` unverified list). |
+| M1 | Import the strategy file and compile in NinjaTrader | No errors. An offline compile against the NinjaTrader 8.1.9.3 assemblies already passes (`tools/Compile-AgainstNinjaTrader.ps1`); this step is NinjaTrader's own compile and is still NOT RUN. |
 | M2 | Save and reload a strategy template | All 66 properties restore to the saved values. |
 | M3 | Strategy Analyzer optimization on the approved grid | Properties appear as optimizable; invalid combinations (for example fast >= slow) are rejected by the startup validation. |
 | M4 | Historical backtest on NQ with tick or 1-tick fill resolution | No overnight positions, no position after 13:00, no entry at or after 12:15. |

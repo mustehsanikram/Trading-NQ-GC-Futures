@@ -23,6 +23,14 @@ Pure logic (`Core/`, unit-tested):
 
 NinjaScript adapter (`Adapter/`): submits `Long_T1/Long_T2/Short_T1/Short_T2` entries with per-leg stop and target set in ticks from the fill, expires working entries after `EntryOrderValidBars`, applies breakeven (after T1 or after the trigger distance) and trailing, enforces daily limits, flattens on daily loss and on lifecycle errors.
 
+## NinjaTrader compile check (after P5)
+NinjaTrader 8.1.9.3 became available on the development machine. `tools/Compile-AgainstNinjaTrader.ps1` compiles the delivered file with the .NET SDK C# compiler against the **real** `NinjaTrader.Core.dll`, `NinjaTrader.Gui.dll` and the installed Custom sources (which define the `Strategy` base class and the EMA, ATR, ADX and RSI indicators): **0 errors, 0 warnings**.
+- This is not NinjaTrader's own compile. It does not add NinjaTrader's generated wrapper code and does not run its checks, and three Custom folders that need other packages were left out (`ShareServices`, `@StrategyGenerator`, `@DrawingToolTile`; none is used here). Nothing has been run or imported inside NinjaTrader.
+- It replaces my stub classes as the evidence for API names and signatures. It does not show the strategy behaves correctly.
+- API facts confirmed from the installed assemblies: `ConnectionStatus` = Disconnected, Disconnecting, ConnectionLost, Connected, Connecting; `Position.Quantity` is an `int`; `Order.Name`, `Order.FromEntrySignal` and `Execution.Order` exist; `Bars.TimeZoneInfo` does not exist (correctly removed); the `SetStopLoss(string, CalculationMode, double, bool)` overload exists.
+- Defect found by this check and fixed: `OrderState` also has `AcceptedByRisk`, `TriggerPending`, `ChangePending`, `ChangeSubmitted` and `Suspended`. The cancel logic only handled four states, so a stop entry sitting in `TriggerPending` or `AcceptedByRisk` might not have been cancelled at the cutoff. It now cancels in every live state (`IsCancellable`).
+- Still empirical, not answerable from the assemblies: what `FromEntrySignal` holds on stop and target orders, whether a repeat `SetStopLoss` replaces the working stop, the zone and stamping of `Time[0]`.
+
 ## What P5 adds
 - `src/NQAdaptiveTrendPullbackV1.cs`: the single self-contained file (all Core and Adapter sources, merged usings, ASCII, CRLF).
 - `delivery/NQAdaptiveTrendPullbackV1.txt`: byte-identical copy; `delivery/SHA256SUMS.txt`: checksums of both.
@@ -88,6 +96,6 @@ Source: official help guide pages on `static.ninjatrader.com/support/helpGuides/
 
 ## Release blockers
 1. P6 (result analysis) needs the client's real Strategy Analyzer report; none exists.
-2. No NinjaTrader compilation.
+2. NinjaTrader's own compile and import have not been run. An offline compile against the installed NinjaTrader 8.1.9.3 assemblies passes (see above).
 3. No simulation-account run to confirm order behavior or the unverified session assumptions.
 4. No real-data backtest, and none will be fabricated.
