@@ -222,6 +222,12 @@ namespace NinjaTrader.NinjaScript.NQSuite
         /// <summary>A protective stop or target was rejected. The strategy locks and the adapter flattens.</summary>
         public LifecycleResult OnProtectiveRejected()
         {
+            return LockError();
+        }
+
+        /// <summary>Stops all new trading until the strategy is restarted (bad clock, bookkeeping mismatch, rejected protection).</summary>
+        public LifecycleResult LockError()
+        {
             return ErrorLock(Ok());
         }
 

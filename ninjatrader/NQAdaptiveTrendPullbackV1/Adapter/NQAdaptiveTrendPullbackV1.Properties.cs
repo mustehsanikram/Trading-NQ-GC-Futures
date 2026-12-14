@@ -270,6 +270,10 @@ namespace NinjaTrader.NinjaScript.Strategies
         public string TradingTimeZoneId { get; set; }
 
         [NinjaScriptProperty]
+        [Display(Name = "Data Time Zone", Description = "Time zone in which NinjaTrader stamps bar times: Local (PC time zone) or a Windows time zone id. Must match NinjaTrader Options - General - Time zone. A realtime check blocks trading if it is wrong.", GroupName = "11. Time and Session", Order = 5)]
+        public string DataTimeZoneId { get; set; }
+
+        [NinjaScriptProperty]
         [Display(Name = "Buy Monday", Description = "Allow long entries on Monday.", GroupName = "12. Day Filters - Long", Order = 1)]
         public bool BuyMonday { get; set; }
 
@@ -367,6 +371,7 @@ namespace NinjaTrader.NinjaScript.Strategies
             LastEntryTime = 121500;
             ForceFlatTime = 130000;
             TradingTimeZoneId = "Eastern Standard Time";
+            DataTimeZoneId = "Local";
             BuyMonday = true;
             BuyTuesday = true;
             BuyWednesday = true;
@@ -438,6 +443,7 @@ namespace NinjaTrader.NinjaScript.Strategies
             cfg.LastEntryTime = LastEntryTime;
             cfg.ForceFlatTime = ForceFlatTime;
             cfg.TradingTimeZoneId = TradingTimeZoneId;
+            cfg.DataTimeZoneId = DataTimeZoneId;
             cfg.BuyDays[0] = BuyMonday;
             cfg.BuyDays[1] = BuyTuesday;
             cfg.BuyDays[2] = BuyWednesday;

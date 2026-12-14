@@ -1,10 +1,12 @@
 // NinjaScript adapter. NOT COMPILED: NinjaTrader 8 is not available where this was written.
-// Phase P2: entries, protective orders, breakeven/trailing, daily risk. Cutoff cancellation, force-flat and the
-// secondary 1-minute series arrive in phase P3, so this version must not be run against a funded account.
+// Phase P3: adds the session clock, the secondary 1-minute series (entry cutoff, force-flat), early-close handling,
+// restart/reconnect reconciliation and a realtime time-zone check on top of the P2 order logic. Not compiled and
+// never run in NinjaTrader: use a simulation account only.
 // Every decision lives in the NT-free Core classes; this class only translates NinjaTrader events into
 // Core calls and Core answers into managed-order calls.
 using System;
 using NinjaTrader.Cbi;
+using NinjaTrader.Data;
 using NinjaTrader.NinjaScript.Indicators;
 using NinjaTrader.NinjaScript.NQSuite;
 
@@ -21,9 +23,17 @@ namespace NinjaTrader.NinjaScript.Strategies
         private const string FlattenName = "Flatten";
 
         private StrategyConfiguration cfg;
-        private TimeZoneInfo tradingZone;
+        private TimeZoneInfo tradingZone, dataZone;
         private bool configValid;
-        private TimeSpan startTime, lastEntryTime;
+
+        private SessionClock clock;
+        private SessionIterator sessionIterator;
+        private DateTime clockDay = DateTime.MinValue;
+        private bool zoneChecked, zoneBlocked;
+        private bool reconcileNeeded, feedLost;
+        private DateTime flattenSince = DateTime.MinValue;
+        private DateTime lastFlattenWarning = DateTime.MinValue;
+        private double lastPrimaryClose;
 
         private EMA fastEma, slowEma;
         private ATR atr;
@@ -51,7 +61,7 @@ namespace NinjaTrader.NinjaScript.Strategies
             if (State == State.SetDefaults)
             {
                 Name = "NQAdaptiveTrendPullbackV1";
-                Description = "NQ intraday trend-continuation pullback strategy (P2: no cutoff/force-flat yet).";
+                Description = "NQ intraday trend-continuation pullback strategy (P3: session safety, simulation only).";
                 Calculate = Calculate.OnBarClose;
                 EntriesPerDirection = 2;
                 EntryHandling = EntryHandling.AllEntries;
@@ -63,6 +73,11 @@ namespace NinjaTrader.NinjaScript.Strategies
             else if (State == State.Configure)
             {
                 Configure();
+            }
+            else if (State == State.Realtime)
+            {
+                // Historical processing is over: check that the strategy position and our bookkeeping agree.
+                reconcileNeeded = true;
             }
             else if (State == State.DataLoaded)
             {
@@ -82,21 +97,22 @@ namespace NinjaTrader.NinjaScript.Strategies
                 tickValue = TickSize * Instrument.MasterInstrument.PointValue;
                 lifecycle = new TradeLifecycle(TickSize, tickValue, cfg.EnableBreakEven && cfg.BreakEvenAfterTarget1);
                 risk = new RiskManager(cfg, tickValue);
+                clock = new SessionClock(cfg);
+                sessionIterator = new SessionIterator(BarsArray[1]);
             }
         }
 
         private void Configure()
         {
+            // Secondary 1-minute series drives the time-critical actions (cutoff, force-flat) independently of the chart period.
+            AddDataSeries(BarsPeriodType.Minute, 1);
+
             cfg = BuildConfiguration();
             System.Collections.Generic.List<string> errors = cfg.Validate();
-            try
-            {
-                tradingZone = TimeZoneInfo.FindSystemTimeZoneById(cfg.TradingTimeZoneId);
-            }
-            catch (Exception)
-            {
-                errors.Add("TradingTimeZoneId: unknown time zone '" + cfg.TradingTimeZoneId + "'.");
-            }
+            tradingZone = TimeZones.Find(cfg.TradingTimeZoneId);
+            if (tradingZone == null) errors.Add("TradingTimeZoneId: unknown time zone '" + cfg.TradingTimeZoneId + "'.");
+            dataZone = TimeZones.Find(cfg.DataTimeZoneId);
+            if (dataZone == null) errors.Add("DataTimeZoneId: unknown time zone '" + cfg.DataTimeZoneId + "'.");
 
             if (errors.Count > 0)
             {
@@ -106,8 +122,6 @@ namespace NinjaTrader.NinjaScript.Strategies
                 return;
             }
 
-            StrategyConfiguration.TryParseHhmmss(cfg.TradingStartTime, out startTime);
-            StrategyConfiguration.TryParseHhmmss(cfg.LastEntryTime, out lastEntryTime);
             configValid = true;
         }
 
@@ -115,34 +129,146 @@ namespace NinjaTrader.NinjaScript.Strategies
 
         protected override void OnBarUpdate()
         {
-            if (!configValid || CurrentBar < 1) return;
+            if (!configValid) return;
+            if (CurrentBars[0] < 1 || CurrentBars[1] < 1) return; // wait until both series have data
+            if (BarsInProgress == 1) { OnTimeBar(); return; }
+            if (BarsInProgress != 0) return;
 
-            // UNVERIFIED (resolved in P3): NinjaTrader bar times are assumed to be in the computer's local time zone.
-            DateTime local = TimeZoneInfo.ConvertTime(Time[0], TimeZoneInfo.Local, tradingZone);
+            DateTime local = ToTradingTime(Time[0]);
             TimeSpan tod = local.TimeOfDay;
+            lastPrimaryClose = Close[0];
+            CheckZoneOnce(Time[0]);
             UpdateVwap(local, tod);
 
             if (risk.RollDate(local.Date, lifecycle.HasExposure)) lifecycle.UnlockDay();
+            ReconcileIfNeeded();
 
             if (lifecycle.OpenQuantity > 0)
             {
-                if (CurrentBar > fillBar) UpdateBestPrice();
+                if (CurrentBars[0] > fillBar) UpdateBestPrice();
                 CheckDailyLimits(Close[0]);
                 ManageStops(Close[0]);
             }
             ExpireWorkingEntries();
 
-            if (CurrentBar < cfg.RequiredWarmupBars()) return;
-            if (lifecycle.State != TradeState.Idle) return;
+            if (CurrentBars[0] < cfg.RequiredWarmupBars()) return;
+            if (zoneBlocked || lifecycle.State != TradeState.Idle) return;
 
             TryEnter(local, tod);
+        }
+
+        // ---------------------------------------------------------------- session safety (secondary 1-minute series)
+
+        // Runs once per completed 1-minute bar: cancels working entries from the cutoff on and forces the strategy
+        // flat from the force-flat time on. ">=" comparisons mean a late bar after a data gap still triggers them.
+        private void OnTimeBar()
+        {
+            DateTime local = ToTradingTime(Time[0]);
+            TimeSpan tod = local.TimeOfDay;
+            CheckZoneOnce(Time[0]);
+            StartOfDayHousekeeping(local);
+            ReconcileIfNeeded();
+
+            if (clock.IsEntryCutoff(tod) && lifecycle.HasWorkingEntry) CancelWorkingEntries();
+
+            if (clock.IsFlattenDue(tod) && (lifecycle.OpenQuantity > 0 || lifecycle.HasWorkingEntry))
+            {
+                if (lifecycle.State != TradeState.ExitPending)
+                {
+                    flattenSince = Time[0];
+                    FlattenAll("force-flat time " + clock.Flat);
+                }
+                else if (lifecycle.OpenQuantity > 0 && Time[0] - flattenSince >= TimeSpan.FromMinutes(2)
+                         && Time[0] - lastFlattenWarning >= TimeSpan.FromMinutes(1))
+                {
+                    // No retry: re-sending exits could duplicate them. Say so loudly instead.
+                    lastFlattenWarning = Time[0];
+                    Log("NQAdaptiveTrendPullbackV1 NOT FLAT " + (Time[0] - flattenSince).TotalMinutes.ToString("0")
+                        + " min after the flatten request. Check the platform and close the position manually.", LogLevel.Error);
+                }
+            }
+        }
+
+        // First 1-minute bar of each trading date: restore the configured session times, then apply an early close
+        // if the trading-hours template ends the session before the configured force-flat time.
+        private void StartOfDayHousekeeping(DateTime local)
+        {
+            if (local.Date == clockDay) return;
+            clockDay = local.Date;
+            clock.ResetDay();
+            // Resource heavy per the documentation, so it runs once per day, not per bar.
+            if (!sessionIterator.GetNextSession(Time[0], true)) return;
+            DateTime end = ToTradingTime(sessionIterator.ActualSessionEnd);
+            if (end.Date == local.Date && clock.ApplySessionEnd(end.TimeOfDay))
+                Log("NQAdaptiveTrendPullbackV1 early session end " + end.TimeOfDay + ": last entry " + clock.LastEntry + ", flat " + clock.Flat + ".", LogLevel.Warning);
+        }
+
+        private DateTime ToTradingTime(DateTime barTime)
+        {
+            return TimeZones.ToTradingTime(barTime, dataZone, tradingZone);
+        }
+
+        // A wrong DataTimeZoneId shifts every session time by whole hours. In realtime a just-closed bar must be close
+        // to the clock; if not, trading is blocked and any position is flattened. Cannot be checked on historical data.
+        private void CheckZoneOnce(DateTime barTime)
+        {
+            if (zoneChecked || State != State.Realtime) return;
+            zoneChecked = true;
+            if (TimeZones.IsPlausibleNow(barTime, dataZone, DateTime.UtcNow, TimeSpan.FromMinutes(5))) return;
+            zoneBlocked = true;
+            Log("NQAdaptiveTrendPullbackV1 STOPPED: bar time " + barTime + " does not match the clock for DataTimeZoneId '"
+                + cfg.DataTimeZoneId + "'. Set it to the time zone shown in NinjaTrader Options - General.", LogLevel.Error);
+            Apply(lifecycle.LockError(), lastPrimaryClose);
+        }
+
+        // After the switch to realtime or a reconnect: the strategy position must match our bookkeeping.
+        // Only this strategy's own position (Position) is ever touched, never the account or other strategies.
+        private void ReconcileIfNeeded()
+        {
+            if (!reconcileNeeded) return;
+            reconcileNeeded = false;
+            bool strategyFlat = Position.MarketPosition == MarketPosition.Flat;
+            if (strategyFlat && lifecycle.OpenQuantity == 0) return;
+            if (!strategyFlat && lifecycle.OpenQuantity == 0 && !lifecycle.HasWorkingEntry)
+            {
+                Log("NQAdaptiveTrendPullbackV1 untracked strategy position found; closing it and locking.", LogLevel.Error);
+                lifecycle.LockError();
+                if (Position.MarketPosition == MarketPosition.Long) ExitLong(FlattenName, "");
+                else ExitShort(FlattenName, "");
+                return;
+            }
+            if (strategyFlat && lifecycle.OpenQuantity > 0)
+            {
+                Log("NQAdaptiveTrendPullbackV1 bookkeeping shows a position but the strategy is flat; locking.", LogLevel.Error);
+                lifecycle.LockError();
+            }
+        }
+
+        protected override void OnConnectionStatusUpdate(ConnectionStatusEventArgs connectionStatusUpdate)
+        {
+            if (!configValid || connectionStatusUpdate == null) return;
+            bool lost = connectionStatusUpdate.Status == ConnectionStatus.ConnectionLost
+                     || connectionStatusUpdate.PriceStatus == ConnectionStatus.ConnectionLost;
+            bool ok = connectionStatusUpdate.Status == ConnectionStatus.Connected
+                   && connectionStatusUpdate.PriceStatus == ConnectionStatus.Connected;
+            if (lost && !feedLost)
+            {
+                feedLost = true;
+                Log("NQAdaptiveTrendPullbackV1 connection lost: no bars means no cutoff or force-flat until data returns.", LogLevel.Error);
+            }
+            else if (ok && feedLost)
+            {
+                feedLost = false;
+                reconcileNeeded = true; // next bar re-checks the position; overdue cutoff/flatten fire on that bar too
+                Log("NQAdaptiveTrendPullbackV1 connection restored; reconciling.", LogLevel.Warning);
+            }
         }
 
         private void TryEnter(DateTime local, TimeSpan tod)
         {
             RegimeInput ri = new RegimeInput();
             ri.WarmedUp = true;
-            ri.InSession = tod >= startTime && tod < lastEntryTime;
+            ri.InSession = clock.IsEntryWindow(tod);
             ri.RiskLocked = risk.IsLocked;
             ri.LongDayAllowed = cfg.IsDayAllowed(local.DayOfWeek, true);
             ri.ShortDayAllowed = cfg.IsDayAllowed(local.DayOfWeek, false);
@@ -184,7 +310,7 @@ namespace NinjaTrader.NinjaScript.Strategies
             }
 
             int qty = cfg.Target1Quantity + cfg.Target2Quantity;
-            int barsSinceClose = lastClosedBar == int.MinValue ? int.MaxValue : CurrentBar - lastClosedBar;
+            int barsSinceClose = lastClosedBar == int.MinValue ? int.MaxValue : CurrentBars[0] - lastClosedBar;
             RiskDecision rd = risk.CheckEntry(qty, lifecycle.OpenQuantity, stop.StopTicks, lifecycle.UnrealizedUsd(Close[0]), barsSinceClose);
             if (!rd.Allowed)
             {
@@ -236,7 +362,7 @@ namespace NinjaTrader.NinjaScript.Strategies
                 : null;
 
             lifecycle.EntrySubmitted();
-            entryBar = CurrentBar;
+            entryBar = CurrentBars[0];
             Diag(Time[0] + " ENTRY " + (isLong ? "LONG" : "SHORT") + " " + plan.Type + " @ " + plan.Price + " stop " + stopTicks + " ticks");
         }
 
@@ -260,7 +386,7 @@ namespace NinjaTrader.NinjaScript.Strategies
 
         private void ExpireWorkingEntries()
         {
-            if (!lifecycle.HasWorkingEntry || CurrentBar - entryBar < cfg.EntryOrderValidBars) return;
+            if (!lifecycle.HasWorkingEntry || CurrentBars[0] - entryBar < cfg.EntryOrderValidBars) return;
             CancelWorkingEntries();
         }
 
@@ -285,8 +411,10 @@ namespace NinjaTrader.NinjaScript.Strategies
                 Leg leg = i == 0 ? Leg.T1 : Leg.T2;
                 if (lifecycle.OpenQuantityOf(leg) == 0) continue;
                 string signal = SignalName(lifecycle.IsLong, leg);
-                if (lifecycle.IsLong) ExitLong(FlattenName, signal);
-                else ExitShort(FlattenName, signal);
+                int qty = lifecycle.OpenQuantityOf(leg);
+                // Advanced overload pins the order to the primary series even when called from the 1-minute series.
+                if (lifecycle.IsLong) ExitLong(0, qty, FlattenName, signal);
+                else ExitShort(0, qty, FlattenName, signal);
             }
         }
 
@@ -318,7 +446,7 @@ namespace NinjaTrader.NinjaScript.Strategies
             if (!TryParseEntrySignal(order.Name, out leg, out isLong)) return;
             if (orderState == OrderState.Rejected) Log("NQAdaptiveTrendPullbackV1 entry rejected: " + comment, LogLevel.Warning);
             LifecycleResult r = lifecycle.OnEntryEnded(leg);
-            if (r.Accepted) Apply(r, Close[0]);
+            if (r.Accepted) Apply(r, lastPrimaryClose);
         }
 
         protected override void OnExecutionUpdate(Execution execution, string executionId, double price, int quantity,
@@ -350,7 +478,7 @@ namespace NinjaTrader.NinjaScript.Strategies
             if (r.TradeStarted)
             {
                 risk.RecordTradeStarted();
-                fillBar = CurrentBar;
+                fillBar = CurrentBars[0];
                 bestPrice = price;
             }
             currentStop[(int)leg] = PriceMath.StopPrice(lifecycle.AverageEntry(leg), isLong, activeStopTicks, TickSize);
@@ -373,7 +501,7 @@ namespace NinjaTrader.NinjaScript.Strategies
                     break;
                 case LifecycleAction.TradeClosed:
                     risk.RecordTradeClosed(r.NetUsd);
-                    lastClosedBar = CurrentBar;
+                    lastClosedBar = CurrentBars[0];
                     breakEvenPending = false;
                     Diag("trade closed, net " + r.NetUsd + " USD (before commissions)");
                     break;
@@ -384,7 +512,7 @@ namespace NinjaTrader.NinjaScript.Strategies
         {
             Log("NQAdaptiveTrendPullbackV1 PROTECTIVE ORDER PROBLEM: " + reason, LogLevel.Error);
             LifecycleResult r = lifecycle.OnProtectiveRejected();
-            Apply(r, Close[0]);
+            Apply(r, lastPrimaryClose);
         }
 
         // ---------------------------------------------------------------- stops and daily limits

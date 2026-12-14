@@ -60,6 +60,7 @@ $rows = @'
 11. Time and Session|LastEntryTime|int|121500|0|121500|Last Entry Time (HHMMSS)|Entries are blocked from this time on; working entries are cancelled. Not later than 12:15:00.|N
 11. Time and Session|ForceFlatTime|int|130000|0|130000|Force Close Time (HHMMSS)|Strategy position is closed at this time. Not later than 13:00:00.|N
 11. Time and Session|TradingTimeZoneId|string|Eastern Standard Time|||Trading Time Zone|Windows time zone id used for all session times; daylight saving is handled automatically.|N
+11. Time and Session|DataTimeZoneId|string|Local|||Data Time Zone|Time zone in which NinjaTrader stamps bar times: Local (PC time zone) or a Windows time zone id. Must match NinjaTrader Options - General - Time zone. A realtime check blocks trading if it is wrong.|N
 12. Day Filters - Long|BuyMonday|bool|true|||Buy Monday|Allow long entries on Monday.|N
 12. Day Filters - Long|BuyTuesday|bool|true|||Buy Tuesday|Allow long entries on Tuesday.|N
 12. Day Filters - Long|BuyWednesday|bool|true|||Buy Wednesday|Allow long entries on Wednesday.|N

@@ -606,6 +606,15 @@ namespace NQAdaptiveTrendPullbackV1.Tests
         }
 
         [Fact]
+        public void LockErrorStopsTradingForAnyReason()
+        {
+            TradeLifecycle t = New();
+            Assert.Equal(LifecycleAction.ErrorLock, t.LockError().Action);
+            Assert.Equal(TradeState.ErrorLocked, t.State);
+            Assert.False(t.Begin(true, 1, 1));
+        }
+
+        [Fact]
         public void ErrorLockWhileIdleBlocksNewTrades()
         {
             TradeLifecycle t = New();
