@@ -1,6 +1,6 @@
 # Optimization Guide - NQAdaptiveTrendPullbackV1
 
-**Nothing here has been run.** The strategy has not been compiled in NinjaTrader, so the optimizer behavior below is untested. Optimization finds parameters that fit the past; it does not show that they will work later. The aim is to reject fragile settings, not to find the single best number.
+**Nothing here has been run.** The strategy compiles in NinjaTrader but has never been run in the optimizer, so the optimizer behavior below is untested. Optimization finds parameters that fit the past; it does not show that they will work later. The aim is to reject fragile settings, not to find the single best number.
 
 ## Rules
 1. Optimize only on the in-sample months. The out-of-sample month stays untouched until the final run (see `BACKTEST-GUIDE.md`).

@@ -100,7 +100,7 @@ namespace NQAdaptiveTrendPullbackV1.Tests
         public void BundleDeclaresTheStrategyOnceAndTheReleaseClass()
         {
             string bundle = File.ReadAllText(Path.Combine(Root, "src", "NQAdaptiveTrendPullbackV1.cs"));
-            Assert.Contains("RELEASE CLASS: IMPLEMENTED_NOT_COMPILED", bundle);
+            Assert.Contains("RELEASE CLASS: VALIDATION_BLOCKED", bundle);
             Assert.Equal(1, Count(bundle, "public partial class NQAdaptiveTrendPullbackV1 : Strategy"));
             // The class is partial: one namespace block for the logic, one for the generated properties.
             Assert.Equal(2, Count(bundle, "namespace NinjaTrader.NinjaScript.Strategies"));

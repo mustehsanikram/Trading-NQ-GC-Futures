@@ -1,6 +1,6 @@
 # Session and Safety Behavior (P3)
 
-Status: implemented, **not compiled or run in NinjaTrader**. Everything marked UNVERIFIED must be checked on a simulation account before any other use.
+Status: implemented, compiles in NinjaTrader 8.1.9.3, **never run**. Everything marked UNVERIFIED must be checked on a simulation account before any other use.
 
 ## Times
 | Rule | Behavior |

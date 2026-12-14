@@ -1,6 +1,6 @@
 # Installation Guide - NQAdaptiveTrendPullbackV1
 
-**Status: IMPLEMENTED_NOT_COMPILED.** This file has never been compiled by NinjaTrader. The steps below are the usual NinjaTrader 8 procedure and have not been run against this strategy. Use a **simulation account only**. Not for live trading.
+**Status: VALIDATION_BLOCKED.** This file compiled in NinjaTrader 8.1.9.3 on 2026-12-14 but has never been run. The steps below are the usual NinjaTrader 8 procedure. Use a **simulation account only**. Not for live trading.
 
 ## Before you start
 - NinjaTrader 8 on Windows, with a data connection that provides NQ.

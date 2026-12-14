@@ -30,7 +30,8 @@ $refs = $refs | Where-Object { Test-Path $_ }
 
 # NinjaTrader's own Custom sources define the Strategy base class and the indicators (EMA, ATR, ...).
 # Three folders need packages that are not available outside NinjaTrader and are not used by this strategy.
-$skip = '\\(obj|bin|Backup|Snippet|ShareServices)\\|@StrategyGenerator|@DrawingToolTile|NQAdaptiveTrendPullbackV1'
+# NinjaTrader.Vendor.cs is created by NinjaTrader's own compile and refers to types this offline check does not load.
+$skip = '\\(obj|bin|Backup|Snippet|ShareServices)\\|@StrategyGenerator|@DrawingToolTile|NinjaTrader\.Vendor\.cs|NQAdaptiveTrendPullbackV1'
 $custom = Get-ChildItem $NtCustom -Recurse -Filter *.cs | Where-Object { $_.FullName.Substring($NtCustom.Length) -notmatch $skip }
 
 $rsp = @('-nologo','-target:library','-nostdlib+','-langversion:12','-nullable-','-warn:4','-nowarn:1701,1702',"-out:$OutDir\NQAdaptiveTrendPullbackV1.dll")
