@@ -40,6 +40,8 @@ namespace NinjaTrader.NinjaScript.NQSuite
         public double StructuralStopPrice;
         public double SwingExtreme;
         public double Atr;
+        public double SignalBarHigh;
+        public double SignalBarLow;
     }
 
     /// <summary>
@@ -115,6 +117,8 @@ namespace NinjaTrader.NinjaScript.NQSuite
             r.StructuralStopPrice = PriceMath.RoundToTick(pb - s * cfg.SwingStopBufferTicks * tickSize, tickSize);
             r.SwingExtreme = swing;
             r.Atr = atr;
+            r.SignalBarHigh = w.High[0];
+            r.SignalBarLow = w.Low[0];
             return r;
         }
 
