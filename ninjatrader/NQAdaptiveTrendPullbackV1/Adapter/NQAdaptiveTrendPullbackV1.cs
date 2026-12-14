@@ -1,5 +1,5 @@
 // NinjaScript adapter for NQAdaptiveTrendPullbackV1 (managed orders, NinjaTrader 8).
-// NOT COMPILED IN NINJATRADER and never run there: use a simulation account only.
+// Compiles in NinjaTrader 8.1.9.3 (checked 2026-12-14) but has never been run: use a simulation account only.
 // Every decision lives in the NT-free Core classes; this class only translates NinjaTrader events into
 // Core calls and Core answers into managed-order calls.
 using System;

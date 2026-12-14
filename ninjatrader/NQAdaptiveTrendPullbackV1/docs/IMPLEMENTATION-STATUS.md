@@ -1,6 +1,6 @@
 # Implementation Status - NQAdaptiveTrendPullbackV1
 
-**Release class: `IMPLEMENTED_NOT_COMPILED`** (P5 of 6 complete, pending approval gate).
+**Release class: `VALIDATION_BLOCKED`** (P5 of 6 complete). The file compiles in NinjaTrader 8.1.9.3 (see below) but has never been run: no simulation run, no backtest.
 No NinjaTrader 8 installation was available, so nothing here has been compiled by NinjaTrader. No backtest has been run; no performance claims are made. **Simulation account only.** The cutoff, force-flat and safeguards exist now (P3) but have never run in NinjaTrader; see `SESSION-AND-SAFETY.md` for the unverified assumptions and the checklist.
 
 ## Phase status
@@ -23,7 +23,13 @@ Pure logic (`Core/`, unit-tested):
 
 NinjaScript adapter (`Adapter/`): submits `Long_T1/Long_T2/Short_T1/Short_T2` entries with per-leg stop and target set in ticks from the fill, expires working entries after `EntryOrderValidBars`, applies breakeven (after T1 or after the trigger distance) and trailing, enforces daily limits, flattens on daily loss and on lifecycle errors.
 
-## NinjaTrader compile check (after P5)
+## NinjaTrader's own compile (2026-12-14)
+The delivered file was copied to `Documents\NinjaTrader 8\bin\Custom\Strategies` and compiled in the NinjaScript Editor by the user. The compile message itself was not seen; the result is inferred from what NinjaTrader left behind:
+- `NinjaTrader.Custom.dll` was rebuilt at 19:09 local time and contains the strategy, its Core classes and `DataTimeZoneId`; NinjaTrader does not update that assembly when a compile fails.
+- Loading that assembly: type `NinjaTrader.NinjaScript.Strategies.NQAdaptiveTrendPullbackV1` exists, derives from `Strategy`, and has 66 properties, all marked as NinjaScript properties, in the 13 groups 3, 3, 7, 4, 4, 11, 5, 5, 4, 5, 5, 5, 5.
+- Not yet shown: that the strategy loads in a chart or Strategy Analyzer, that its properties dialog and templates work, or anything about its trading behavior.
+
+## Offline compile check (before NinjaTrader's own compile)
 NinjaTrader 8.1.9.3 became available on the development machine. `tools/Compile-AgainstNinjaTrader.ps1` compiles the delivered file with the .NET SDK C# compiler against the **real** `NinjaTrader.Core.dll`, `NinjaTrader.Gui.dll` and the installed Custom sources (which define the `Strategy` base class and the EMA, ATR, ADX and RSI indicators): **0 errors, 0 warnings**.
 - This is not NinjaTrader's own compile. It does not add NinjaTrader's generated wrapper code and does not run its checks, and three Custom folders that need other packages were left out (`ShareServices`, `@StrategyGenerator`, `@DrawingToolTile`; none is used here). Nothing has been run or imported inside NinjaTrader.
 - It replaces my stub classes as the evidence for API names and signatures. It does not show the strategy behaves correctly.
@@ -96,6 +102,6 @@ Source: official help guide pages on `static.ninjatrader.com/support/helpGuides/
 
 ## Release blockers
 1. P6 (result analysis) needs the client's real Strategy Analyzer report; none exists.
-2. NinjaTrader's own compile and import have not been run. An offline compile against the installed NinjaTrader 8.1.9.3 assemblies passes (see above).
+2. No simulation-account run and no chart or Strategy Analyzer load test yet (NinjaTrader's own compile passed; see above).
 3. No simulation-account run to confirm order behavior or the unverified session assumptions.
 4. No real-data backtest, and none will be fabricated.
