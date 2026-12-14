@@ -1,7 +1,5 @@
-// NinjaScript adapter. NOT COMPILED: NinjaTrader 8 is not available where this was written.
-// Phase P3: adds the session clock, the secondary 1-minute series (entry cutoff, force-flat), early-close handling,
-// restart/reconnect reconciliation and a realtime time-zone check on top of the P2 order logic. Not compiled and
-// never run in NinjaTrader: use a simulation account only.
+// NinjaScript adapter for NQAdaptiveTrendPullbackV1 (managed orders, NinjaTrader 8).
+// NOT COMPILED IN NINJATRADER and never run there: use a simulation account only.
 // Every decision lives in the NT-free Core classes; this class only translates NinjaTrader events into
 // Core calls and Core answers into managed-order calls.
 using System;

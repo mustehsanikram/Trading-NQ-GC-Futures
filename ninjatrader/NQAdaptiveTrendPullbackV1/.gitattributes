@@ -1,0 +1,3 @@
+# Delivery files must keep the exact bytes the build script wrote (CRLF, no conversion).
+src/* -text
+delivery/* -text
