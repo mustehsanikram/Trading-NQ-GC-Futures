@@ -241,7 +241,7 @@ namespace NQAdaptiveTrendPullbackV1.Tests
 
         // Bars-ago order, index 0 = signal bar. Fast EMA 100, slow EMA 95, swing high 106 at bar 5,
         // pullback low 99.5 at bar 2.
-        private static BarWindow Long()
+        internal static BarWindow Long()
         {
             BarWindow w = new BarWindow();
             w.Open = new double[]  { 100.5, 100.5, 101.5, 102.0, 103.5, 104.0, 103.0, 103.0, 103.0, 103.0, 103.0 };
@@ -254,7 +254,7 @@ namespace NQAdaptiveTrendPullbackV1.Tests
         }
 
         // Mirror around 100 so the short case is exactly the long case upside down.
-        private static BarWindow Short()
+        internal static BarWindow Short()
         {
             BarWindow l = Long(), w = new BarWindow();
             int n = l.Length;

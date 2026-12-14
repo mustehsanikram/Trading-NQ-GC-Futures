@@ -114,6 +114,22 @@ namespace NQAdaptiveTrendPullbackV1.Tests
         }
     }
 
+    public class ReconcilerTests
+    {
+        [Theory]
+        [InlineData(true, 0, false, DriftKind.None)]
+        [InlineData(false, 2, false, DriftKind.None)]          // both agree on a position
+        [InlineData(false, 0, true, DriftKind.None)]           // entry still working: a partial fill may be in flight
+        [InlineData(false, 0, false, DriftKind.UntrackedPosition)]
+        [InlineData(true, 1, false, DriftKind.PhantomPosition)]
+        [InlineData(true, 1, true, DriftKind.PhantomPosition)]
+        [InlineData(true, 0, true, DriftKind.None)]
+        public void Classification(bool platformFlat, int tracked, bool working, DriftKind expected)
+        {
+            Assert.Equal(expected, Reconciler.Classify(platformFlat, tracked, working));
+        }
+    }
+
     public class TimeZoneTests
     {
         private static readonly TimeZoneInfo Eastern = TimeZones.Find("Eastern Standard Time");
