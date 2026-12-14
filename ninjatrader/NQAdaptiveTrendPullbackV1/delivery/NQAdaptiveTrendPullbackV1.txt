@@ -1827,10 +1827,17 @@ namespace NinjaTrader.NinjaScript.Strategies
             for (int i = 0; i < 2; i++)
             {
                 Order o = entryOrders[i];
-                if (o != null && (o.OrderState == OrderState.Working || o.OrderState == OrderState.Accepted
-                                  || o.OrderState == OrderState.PartFilled || o.OrderState == OrderState.Submitted))
-                    CancelOrder(o);
+                if (o != null && IsCancellable(o.OrderState)) CancelOrder(o);
             }
+        }
+
+        // Every live state of an order that can still be cancelled. Checked against the OrderState values in NinjaTrader 8.1.9.3:
+        // a stop entry may sit in TriggerPending or AcceptedByRisk, which an earlier version did not cancel.
+        private static bool IsCancellable(OrderState s)
+        {
+            return s == OrderState.Submitted || s == OrderState.Accepted || s == OrderState.AcceptedByRisk
+                || s == OrderState.TriggerPending || s == OrderState.Working || s == OrderState.PartFilled
+                || s == OrderState.ChangePending || s == OrderState.ChangeSubmitted || s == OrderState.Suspended;
         }
 
         private void FlattenAll(string reason)
